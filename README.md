@@ -29,7 +29,7 @@ The app re-reads these contracts on Elysium when the Rewards tab opens. It only 
 - Simulates individual marked reward legs and the full harvest call with `eth_call`.
 - Clearly labels simulation results. It never submits a transaction.
 
-## Important distinction
+## Elysium precompile integration\n\nThe dashboard includes live network intelligence from two Elysium ArbOS precompiles, after verifying `eth_chainId` is `99901`: `ArbGasInfo` (`0x...006c`) via `getPricesInWei()` and `ArbSys` (`0x...0064`) via `arbBlockNumber()`. The six `uint256` gas values are decoded in the official order: per-L2-transaction, L1 calldata per byte, storage allocation, base ArbGas price, congestion ArbGas price, and total ArbGas price. The UI refreshes independently every 30 seconds and reports unavailable data honestly. These are network pricing indicators, not an estimate of a specific harvest transaction fee.\n\n## Important distinction
 
 A reward-enabled flag means a Composite is configured to collect a token's holder rewards. It does not mean rewards are currently waiting to be collected. Token balances held by a Composite are not pending-reward amounts. Montra's design collects rewards into the Composite, where they benefit all share holders; there is no separate holder claim for these Composite rewards.
 
