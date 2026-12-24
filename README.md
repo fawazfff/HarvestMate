@@ -42,7 +42,8 @@ Open http://localhost:3000.
 | Network | Elysium |
 | Chain ID | 99901 |
 | Gas token | HYPE |
-| RPC | https://montralaunch.com/api/rpc |
+| Primary RPC | https://rpc.elysium.kinetiq.xyz |
+| Fallback RPC | https://montralaunch.com/api/rpc |
 
 The public RPC URL and network settings come from Montra's developer documentation.
 
