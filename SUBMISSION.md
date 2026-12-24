@@ -14,7 +14,7 @@
 
 ## Short description
 
-HarvestMate is a reward discovery and harvest preflight tool for Montra Composites. Its Rewards watchlist checks two verified demo Composites on Elysium and surfaces their reward-enabled assets. Users can inspect a sample or paste any Composite link to read its onchain recipe and claim mask, then simulate each enabled harvest leg alongside the full harvest call. The checks use read-only EVM calls. No wallet connection, approval, gas payment or transaction is required.
+HarvestMate is a reward discovery and harvest preflight tool for Montra Composites. Its Rewards watchlist checks two verified demo Composites on Elysium and surfaces their reward-enabled assets. Users can inspect a sample or paste any Composite link to read its onchain recipe and claim mask, then simulate each enabled harvest leg alongside the full harvest call. The inspection and preflight checks use read-only EVM calls. Users can connect an injected wallet on Elysium, re-check the live claim mask, simulate `harvest(mask)` from their own account, and explicitly approve the transaction in their wallet. Harvests are never automatic; the user pays any network gas.
 
 ## Elysium precompile integration\n\nHarvestMate also reads Elysium ArbOS precompiles directly. The server verifies chain ID `99901`, calls `ArbGasInfo` (`0x...006c`) `getPricesInWei()` and `ArbSys` (`0x...0064`) `arbBlockNumber()`, and decodes all six gas-pricing return values. The dashboard shows the current L2 block, total L2 gas price, L1 calldata price per byte, and the congestion component. This is live network context only, not a transaction-specific harvest fee estimate. Both calls are read-only and independently refreshed.\n\n## The problem
 
@@ -29,7 +29,7 @@ A Composite can contain several tokens, but only the tokens marked for rewards a
 5. Simulates every marked harvest leg independently.
 6. Simulates the full claim mask and reports pass/revert results.
 
-The MVP is intentionally read-only. It diagnoses the call path and does not claim to collect or move rewards.
+Inspection is read-only. Live harvest is an explicit user action: the app re-reads the claim mask, simulates from the connected account, requests wallet confirmation, broadcasts the harvest call, and tracks its receipt. It does not claim rewards are owed or promise that a harvest will succeed.
 
 ## Verified live examples
 
