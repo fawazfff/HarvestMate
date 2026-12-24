@@ -1,8 +1,8 @@
 # HarvestMate
 
-**Find reward-enabled Montra Composites, inspect their onchain settings, and preflight the harvest path without connecting a wallet or sending a transaction.**
+**Find reward-enabled Montra Composites, inspect their onchain settings, preflight harvests, and submit transactions with explicit wallet approval.**
 
-HarvestMate is a read-only discovery and inspection tool for Montra Composites on Elysium.
+HarvestMate is a discovery, inspection, and user-triggered harvest tool for Montra Composites on Elysium.
 
 ## Demo
 
@@ -27,7 +27,9 @@ The app re-reads these contracts on Elysium when the Rewards tab opens. It only 
 - Opens a detailed inspector for a selected Composite or any pasted Montra Composite URL/address.
 - Reads the fixed asset recipe, current token balances, and reward flags.
 - Simulates individual marked reward legs and the full harvest call with `eth_call`.
-- Clearly labels simulation results. It never submits a transaction.
+- Connects an injected EVM wallet on Elysium and re-checks the live claim mask.
+- Simulates the harvest from the connected account, then requests explicit wallet approval before broadcasting `harvest(mask)`.
+- Tracks the submitted transaction until confirmation.
 
 ## Elysium precompile integration\n\nThe dashboard includes live network intelligence from two Elysium ArbOS precompiles, after verifying `eth_chainId` is `99901`: `ArbGasInfo` (`0x...006c`) via `getPricesInWei()` and `ArbSys` (`0x...0064`) via `arbBlockNumber()`. The six `uint256` gas values are decoded in the official order: per-L2-transaction, L1 calldata per byte, storage allocation, base ArbGas price, congestion ArbGas price, and total ArbGas price. The UI refreshes independently every 30 seconds and reports unavailable data honestly. These are network pricing indicators, not an estimate of a specific harvest transaction fee.\n\n## Important distinction
 
@@ -59,7 +61,7 @@ Open http://localhost:3000.
 
 ## Safety
 
-This MVP is read-only. It does not connect a wallet, request approvals, sign messages, broadcast transactions, or spend gas. A passing simulation is not proof that rewards are owed and is not a completed harvest.
+Harvest execution is user-triggered, never automatic. The connected wallet must be on Elysium (chain ID 99901), the live claim mask must still match the inspected mask, and the connected account's simulation must pass before the wallet is asked to sign. The user pays any network gas. A passing simulation is not proof that rewards are owed or a guarantee of success. Review the wallet's transaction details and understand the Composite's harvest behavior before approving.
 
 ## Project docs
 
