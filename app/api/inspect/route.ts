@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   createPublicClient,
   formatUnits,
+  fallback,
   http,
   isAddress,
   parseAbi,
@@ -11,7 +12,8 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const RPC_URL = "https://montralaunch.com/api/rpc";
+const PRIMARY_RPC_URL = "https://rpc.elysium.kinetiq.xyz";
+const FALLBACK_RPC_URL = "https://montralaunch.com/api/rpc";
 const ZERO_SIMULATOR = "0x0000000000000000000000000000000000000001" as Address;
 
 const elysium = {
@@ -23,7 +25,10 @@ const elysium = {
 
 const client = createPublicClient({
   chain: elysium,
-  transport: http(RPC_URL, { timeout: 15_000 })
+  transport: fallback([
+    http(PRIMARY_RPC_URL, { timeout: 12_000, retryCount: 0 }),
+    http(FALLBACK_RPC_URL, { timeout: 12_000, retryCount: 0 })
+  ], { rank: false })
 });
 
 const compositeAbi = parseAbi([
