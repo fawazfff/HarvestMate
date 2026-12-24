@@ -45,7 +45,7 @@ const erc20Abi = parseAbi([
 function extractAddress(value: unknown): Address | null {
   if (typeof value !== "string") return null;
   const match = value.match(/0x[a-fA-F0-9]{40}/);
-  if (!match || !isAddress(match[0])) return null;
+  if (!match || !isAddress(match[0], { strict: false })) return null;
   return match[0] as Address;
 }
 
