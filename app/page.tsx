@@ -1,275 +1,65 @@
 "use client";
+import { FormEvent, useEffect, useState } from "react";
 
-import { FormEvent, useState } from "react";
+const BEDROCK = "0x78688be7f30a2c57614ea3ac62ad48bcc8c69806";
+const MEME = "0x5a4e29bffc1475b61cde0034181edbfde1983ddd";
+const SAMPLES = [{name:"Bedrock",symbol:"B",address:BEDROCK,assets:"MONTRA",tone:"blue"},{name:"Meme Mania",symbol:"M",address:MEME,assets:"EACCAT · BLOB",tone:"purple"}];
 
-const BEDROCK_URL = "https://composites.montramarkets.xyz/c/0x78688be7f30a2c57614ea3ac62ad48bcc8c69806";
+type Asset = {address:string;symbol:string|null;decimals:number|null;balanceRaw:string|null;balanceFormatted:string|null;rewardEnabled:boolean;index:number};
+type Simulation = {aggregate:{status:"passed"|"failed"|"skipped";reason?:string};legs:Array<{index:number;assetAddress:string;status:"passed"|"failed";reason?:string}>;simulatedAt:string;note:string};
+type Inspection = {address:string;network:string;chainId:number;name:string;symbol:string;decimals:number;totalSupply:string;totalSupplyFormatted:string;claimMask:string;rewardLegCount:number;assets:Asset[];inspectedAt:string;simulation?:Simulation;verification:string};
+type Sample = typeof SAMPLES[number] & {data?:Inspection;error?:string};
 
-type Asset = {
-  address: string;
-  symbol: string | null;
-  decimals: number | null;
-  balanceRaw: string | null;
-  balanceFormatted: string | null;
-  rewardEnabled: boolean;
-  index: number;
-};
-
-type Simulation = {
-  aggregate: { status: "passed" | "failed" | "skipped"; reason?: string };
-  legs: Array<{ index: number; assetAddress: string; status: "passed" | "failed"; reason?: string }>;
-  simulatedAt: string;
-  note: string;
-};
-
-type Inspection = {
-  address: string;
-  network: string;
-  chainId: number;
-  name: string;
-  symbol: string;
-  decimals: number;
-  totalSupply: string;
-  totalSupplyFormatted: string;
-  claimMask: string;
-  rewardLegCount: number;
-  assets: Asset[];
-  inspectedAt: string;
-  simulation?: Simulation;
-  verification: string;
-};
-
-function shortAddress(value: string) {
-  return value ? value.slice(0, 6) + "..." + value.slice(-4) : "Unknown";
+const short = (v:string) => v ? v.slice(0,6)+"..."+v.slice(-4) : "";
+async function readComposite(value:string, action:"inspect"|"simulate"="inspect", address?:string):Promise<Inspection>{
+ const r=await fetch("/api/inspect",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({value,address,action})});
+ const j=await r.json(); if(!r.ok) throw new Error(j.error||"Could not inspect this Composite."); return j as Inspection;
 }
+function Brand(){return <span className="brand-mark"><svg viewBox="0 0 36 36"><path d="M6 9h7v19H6zM15 5h7v23h-7zM24 11h7v17h-7z"/></svg></span>}
 
-function readableError(value: unknown) {
-  if (typeof value === "string") return value;
-  if (value && typeof value === "object" && "message" in value) {
-    return String((value as { message: unknown }).message);
-  }
-  return "Something went wrong while reading the Composite.";
-}
-
-export default function HomePage() {
-  const [compositeUrl, setCompositeUrl] = useState(BEDROCK_URL);
-  const [inspection, setInspection] = useState<Inspection | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [simulating, setSimulating] = useState(false);
-  const [error, setError] = useState("");
-
-  async function callInspector(action: "inspect" | "simulate") {
-    if (action === "inspect") {
-      setLoading(true);
-      setInspection(null);
-    } else {
-      setSimulating(true);
-    }
-    setError("");
-
-    try {
-      const response = await fetch("/api/inspect", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          value: compositeUrl,
-          address: action === "simulate" ? inspection?.address : undefined,
-          action
-        })
-      });
-
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error || "Unable to inspect this Composite.");
-      setInspection(payload as Inspection);
-    } catch (reason) {
-      setError(readableError(reason));
-    } finally {
-      setLoading(false);
-      setSimulating(false);
-    }
-  }
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    void callInspector("inspect");
-  }
-
-  const passedLegs = inspection?.simulation?.legs.filter((leg) => leg.status === "passed").length ?? 0;
-  const failedLegs = inspection?.simulation?.legs.filter((leg) => leg.status === "failed").length ?? 0;
-
-  return (
-    <main>
-      <nav className="nav shell">
-        <a className="brand" href="#top" aria-label="HarvestMate home">
-          <span className="brand-mark">H</span>
-          <span>HarvestMate</span>
-        </a>
-        <div className="nav-links">
-          <a href="#inspector">Inspector</a>
-          <a href="#how-it-works">How it works</a>
-          <a href="https://montralaunch.com/docs/composites" target="_blank" rel="noreferrer">Montra docs ↗</a>
-        </div>
-        <div className="nav-actions">
-          <span className="network-pill"><i /> Elysium · 99901</span>
-        </div>
-      </nav>
-
-      <section className="hero shell" id="top">
-        <div className="hero-copy">
-          <span className="eyebrow"><span className="eyebrow-dot" /> MONTRA COMPOSITE TOOLKIT</span>
-          <h1>Rewards inside.<br /><em>Clarity outside.</em></h1>
-          <p>See which assets in a Composite are marked for reward collection. Test the harvest path before anyone signs a transaction.</p>
-          <form className="inspect-form" onSubmit={handleSubmit} id="inspector">
-            <label htmlFor="composite-link">PASTE A MONTRA COMPOSITE LINK OR ADDRESS</label>
-            <div className="inspect-input-wrap">
-              <input
-                id="composite-link"
-                value={compositeUrl}
-                onChange={(event) => setCompositeUrl(event.target.value)}
-                placeholder="https://composites.montramarkets.xyz/c/0x..."
-                spellCheck={false}
-                autoComplete="off"
-              />
-              <button className="primary-button" type="submit" disabled={loading || !compositeUrl.trim()}>
-                {loading ? <><span className="spinner" /> Inspecting</> : <>Inspect Composite <span>→</span></>}
-              </button>
-            </div>
-            <div className="form-foot">
-              <button className="text-button" type="button" onClick={() => setCompositeUrl(BEDROCK_URL)}>Use Bedrock demo ↗</button>
-              <span>Read-only inspection · No wallet required</span>
-            </div>
-          </form>
-          {error ? <div className="error-message" role="alert"><b>Inspection failed</b><span>{error}</span></div> : null}
-          <div className="trust-row"><span>Built for</span><strong>MONTRA</strong><b>×</b><strong>ELYSIUM</strong><span className="trust-note">Mainnet data, not mock balances</span></div>
-        </div>
-
-        <div className="hero-stage" aria-label="HarvestMate preview">
-          <div className="sun-disc" />
-          <div className="orbit orbit-one" />
-          <div className="orbit orbit-two" />
-          <article className="inspector-preview">
-            <div className="preview-topline"><span>PRODUCT PREVIEW</span><span className="preview-live">EXAMPLE</span></div>
-            <div className="preview-title"><div className="preview-token-mark">B</div><div><b>Bedrock</b><small>SAMPLE COMPOSITE · ELYSIUM</small></div><span className="preview-verified">↗</span></div>
-            <div className="preview-stats">
-              <div><small>ASSETS</small><strong>LIVE</strong></div>
-              <div><small>CLAIM MASK</small><strong>READ</strong></div>
-              <div><small>MODE</small><strong>SAFE</strong></div>
-            </div>
-            <div className="preview-divider" />
-            <div className="preview-row"><span className="preview-dot active" /><div><b>Reward flag mapping</b><small>Shown after inspection</small></div><span className="row-check">✓</span></div>
-            <div className="preview-row"><span className="preview-dot" /><div><b>Harvest preflight</b><small>Read-only simulation</small></div><span className="row-arrow">→</span></div>
-            <div className="preview-bottom"><span>ILLUSTRATIVE PREVIEW</span><span>99901</span></div>
-          </article>
-          <span className="float-chip chip-one">No approvals needed ✓</span>
-          <span className="float-chip chip-two">Onchain state only</span>
-        </div>
-      </section>
-
-      <section className="proof-band">
-        <div className="shell proof-band-inner">
-          <div><span className="eyebrow">THE POINT</span><h2>Know what can be collected<br />before you press anything.</h2></div>
-          <p>HarvestMate reads the Composite itself, maps its reward flags to the underlying assets, and runs a call simulation. It never broadcasts a transaction in this demo.</p>
-        </div>
-      </section>
-
-      <section className="results-section shell" aria-live="polite">
-        <div className="section-heading">
-          <span className="eyebrow">LIVE COMPOSITE INSPECTION</span>
-          <h2>{inspection ? "Here is what the contract holds." : "Your inspection will appear here."}</h2>
-          <p>{inspection ? "These values were read from Elysium. Reward flags come from the Composite's onchain claim mask." : "Start with the Bedrock example or paste any Composite address from Montra."}</p>
-        </div>
-
-        {inspection ? (
-          <div className="results-wrap">
-            <div className="results-header">
-              <div className="results-identity">
-                <div className="token-avatar">{inspection.symbol.slice(0, 1).toUpperCase()}</div>
-                <div><h3>{inspection.name}</h3><span>{inspection.symbol} <small>·</small> {shortAddress(inspection.address)}</span></div>
-              </div>
-              <div className="result-actions">
-                <a className="secondary-button" href={"https://composites.montramarkets.xyz/c/" + inspection.address} target="_blank" rel="noreferrer">Open on Montra ↗</a>
-                <a className="secondary-button" href={"https://elysiumexplore.com/address/" + inspection.address} target="_blank" rel="noreferrer">Explorer ↗</a>
-              </div>
-            </div>
-
-            <div className="metric-grid">
-              <div className="metric"><small>UNDERLYING ASSETS</small><strong>{inspection.assets.length.toString().padStart(2, "0")}</strong><span>Fixed Composite recipe</span></div>
-              <div className="metric"><small>REWARD-ENABLED LEGS</small><strong>{inspection.rewardLegCount.toString().padStart(2, "0")}</strong><span>Read from claimMask</span></div>
-              <div className="metric"><small>TOTAL SHARE SUPPLY</small><strong>{Number(inspection.totalSupplyFormatted).toLocaleString("en-US", { maximumFractionDigits: 3 })}</strong><span>{inspection.symbol} shares</span></div>
-              <div className="metric"><small>INSPECTED</small><strong className="metric-live">LIVE <i /></strong><span>{new Date(inspection.inspectedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} local time</span></div>
-            </div>
-
-            <div className="assets-panel">
-              <div className="panel-heading"><div><span className="eyebrow">THE RECIPE</span><h3>Underlying assets</h3></div><span className="panel-count">{inspection.assets.length} ASSETS</span></div>
-              <div className="asset-table">
-                <div className="asset-table-head"><span>ASSET</span><span>HELD BY COMPOSITE</span><span>REWARD FLAG</span></div>
-                {inspection.assets.map((asset) => (
-                  <div className="asset-row" key={asset.address}>
-                    <div className="asset-name"><span className="asset-index">{String(asset.index + 1).padStart(2, "0")}</span><div><b>{asset.symbol || "Unknown token"}</b><small>{shortAddress(asset.address)}</small></div></div>
-                    <div className="asset-balance">{asset.balanceFormatted ?? "Balance unavailable"}<small>{asset.balanceRaw ? "Onchain token balance" : "Could not read balance"}</small></div>
-                    <div>{asset.rewardEnabled ? <span className="status-tag enabled"><i /> Collects rewards</span> : <span className="status-tag disabled">Not marked</span>}</div>
-                  </div>
-                ))}
-              </div>
-              <p className="asset-note">Balances show what the Composite currently holds. They are not a pending-rewards estimate.</p>
-            </div>
-
-            <div className="preflight-panel">
-              <div className="preflight-copy">
-                <span className="eyebrow">READ-ONLY DRY RUN</span>
-                <h3>Check the harvest path.</h3>
-                <p>Simulate the marked reward legs against the current chain state. This is an <b>eth_call</b>, not a transaction. No wallet, approval or gas payment is involved.</p>
-                <button className="primary-button" type="button" onClick={() => void callInspector("simulate")} disabled={simulating || inspection.rewardLegCount === 0}>
-                  {simulating ? <><span className="spinner" /> Running check</> : <>Simulate harvest <span>→</span></>}
-                </button>
-                {inspection.rewardLegCount === 0 ? <small className="button-note">This Composite has no reward-enabled assets in its claim mask.</small> : <small className="button-note">The simulation does not collect or move rewards.</small>}
-              </div>
-              <div className="preflight-result">
-                {!inspection.simulation ? (
-                  <div className="preflight-empty"><span className="preflight-icon">↗</span><b>Waiting for preflight</b><small>Run the read-only check to inspect the claim path.</small></div>
-                ) : (
-                  <>
-                    <div className={"simulation-status " + inspection.simulation.aggregate.status}>
-                      <span>{inspection.simulation.aggregate.status === "passed" ? "✓" : inspection.simulation.aggregate.status === "failed" ? "!" : "–"}</span>
-                      <div><b>{inspection.simulation.aggregate.status === "passed" ? "Full harvest call simulated" : inspection.simulation.aggregate.status === "failed" ? "Full harvest call reverted" : "Simulation skipped"}</b><small>{inspection.simulation.note}</small></div>
-                    </div>
-                    <div className="leg-results">
-                      {inspection.simulation.legs.map((leg) => {
-                        const asset = inspection.assets.find((item) => item.index === leg.index);
-                        return <div className="leg-result" key={leg.index}><span>{asset?.symbol || shortAddress(leg.assetAddress)}</span><b className={leg.status}>{leg.status === "passed" ? "Preflight passed" : "Preflight reverted"}</b>{leg.reason ? <small title={leg.reason}>{leg.reason}</small> : null}</div>;
-                      })}
-                    </div>
-                    <div className="simulation-foot">Simulated {new Date(inspection.simulation.simulatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. No transaction was sent.</div>
-                    {failedLegs > 0 && passedLegs > 0 ? <div className="partial-note">Some individual calls passed while others reverted. This is diagnostic only. No harvest was executed.</div> : null}
-                  </>
-                )}
-              </div>
-            </div>
-
-            <div className="safety-strip"><span className="safety-check">✓</span><div><b>Nothing has been signed or sent.</b><small>HarvestMate's demo mode is strictly read-only. A successful simulation is not proof that rewards are currently owed, and it does not guarantee a later transaction will succeed.</small></div><span className="read-only-pill">READ ONLY</span></div>
-            <div className="contract-line"><span>CONTRACT</span><code>{inspection.address}</code><button onClick={() => navigator.clipboard.writeText(inspection.address)} type="button">Copy address</button></div>
-          </div>
-        ) : (
-          <div className="empty-results"><div className="empty-orbit">H</div><b>Nothing inspected yet.</b><span>The Composite details and reward diagnostics will show up here.</span></div>
-        )}
-      </section>
-
-      <section className="how-section" id="how-it-works">
-        <div className="shell">
-          <div className="section-heading"><span className="eyebrow">HOW HARVESTMATE WORKS</span><h2>One link. Three clear steps.</h2><p>Designed around the way Montra Composites actually work.</p></div>
-          <div className="steps-grid">
-            <article><span className="step-number">01</span><h3>Paste a Composite</h3><p>Use a Montra Composite page link or its contract address. HarvestMate extracts the address and reads the contract on Elysium.</p></article>
-            <article><span className="step-number">02</span><h3>Map the reward legs</h3><p>Read the Composite's assets and claim mask. Each mask bit is paired with the asset at the same index.</p></article>
-            <article><span className="step-number">03</span><h3>Run a preflight</h3><p>Use read-only simulations to see whether the full harvest call and individual marked legs currently revert.</p></article>
-          </div>
-          <div className="truth-strip"><b>What this version does not claim:</b><span>It does not estimate unclaimed reward amounts, run a background keeper, or submit transactions. Those require additional verified contract interfaces and an explicitly enabled execution flow.</span></div>
-        </div>
-      </section>
-
-      <footer className="footer shell">
-        <a className="brand" href="#top"><span className="brand-mark">H</span><span>HarvestMate</span></a>
-        <div className="footer-links"><a href="#inspector">Inspector</a><a href="#how-it-works">How it works</a><a href="https://montralaunch.com/docs/composites" target="_blank" rel="noreferrer">Montra docs ↗</a><a href="https://github.com/fawazfff/HarvestMate" target="_blank" rel="noreferrer">GitHub ↗</a></div>
-        <p>Built for Montra Holidays Builders · Elysium</p>
-      </footer>
-    </main>
-  );
+export default function Home(){
+ const [welcome,setWelcome]=useState(true),[tab,setTab]=useState<"rewards"|"inspect">("rewards");
+ const [samples,setSamples]=useState<Sample[]>(SAMPLES),[checking,setChecking]=useState(false);
+ const [value,setValue]=useState("https://composites.montramarkets.xyz/c/"+BEDROCK);
+ const [data,setData]=useState<Inspection|null>(null),[loading,setLoading]=useState(false),[simulating,setSimulating]=useState(false),[error,setError]=useState("");
+ useEffect(()=>{if(welcome||tab!=="rewards"||samples.some(s=>s.data||s.error))return;let alive=true;setChecking(true);
+ Promise.all(SAMPLES.map(async s=>{try{return {...s,data:await readComposite(s.address)}}catch(e){return {...s,error:e instanceof Error?e.message:"Read failed"}}})).then(x=>{if(alive)setSamples(x)}).finally(()=>{if(alive)setChecking(false)});
+ return()=>{alive=false};
+ },[welcome,tab,samples]);
+ async function inspect(input:string,action:"inspect"|"simulate"="inspect",address?:string){
+  if(action==="inspect"){setLoading(true);setData(null);setValue(input)}else setSimulating(true);setError("");
+  try{const result=await readComposite(input,action,address);setData(result);setTab("inspect")}
+  catch(e){setError(e instanceof Error?e.message:"Inspection failed")}finally{setLoading(false);setSimulating(false)}
+ }
+ function submit(e:FormEvent){e.preventDefault();void inspect(value)}
+ const rewardSamples=samples.filter(s=>(s.data?.rewardLegCount||0)>0);
+ const passed=data?.simulation?.legs.filter(x=>x.status==="passed").length||0,failed=data?.simulation?.legs.filter(x=>x.status==="failed").length||0;
+ if(welcome)return <main className="welcome">
+  <nav className="nav shell"><a className="brand" href="#"><Brand/>harvestmate</a><a className="external" href="https://composites.montramarkets.xyz/" target="_blank" rel="noreferrer">Montra Composites ↗</a></nav>
+  <section className="welcome-hero shell"><div className="welcome-copy"><span className="eyebrow"><i/> BUILT FOR MONTRA COMPOSITES</span><h1>See what your<br/><em>Composite can earn.</em></h1><p>Find Composites with reward-enabled tokens. Check their onchain settings and test the harvest path before any transaction is sent.</p><button className="primary" onClick={()=>setWelcome(false)}>Open HarvestMate <b>→</b></button><div className="welcome-points"><span><b>01</b> Find reward-enabled Composites</span><span><b>02</b> Inspect reward tokens</span><span><b>03</b> Test harvest safely</span></div></div>
+  <div className="hero-art"><div className="orbit o1"/><div className="orbit o2"/><article className="preview"><div className="preview-top"><span>REWARD WATCHLIST</span><b>LIVE EXAMPLE</b></div><div className="preview-name"><span>B</span><div><strong>Bedrock</strong><small>COMPOSITE · ELYSIUM</small></div></div><div className="preview-token"><b>MONTRA</b><span>Reward enabled</span><i>ON</i></div><div className="preview-foot"><span>CLAIM MASK</span><b>0x01</b></div></article><span className="chip chip-a">Elysium · 99901</span><span className="chip chip-b">No wallet needed</span></div></section>
+  <div className="welcome-foot"><div className="shell"><b>READ-ONLY BY DESIGN</b><span>No wallet connection, approvals, gas or transactions. Just clear information from the Composite contract.</span></div></div>
+ </main>;
+ return <main className="app">
+  <nav className="nav shell app-nav"><a className="brand" href="#" onClick={e=>{e.preventDefault();setWelcome(true)}}><Brand/>harvestmate</a><div className="tabs"><button className={tab==="rewards"?"selected":""} onClick={()=>{setTab("rewards");setError("")}}>Rewards <small>{rewardSamples.length||2}</small></button><button className={tab==="inspect"?"selected":""} onClick={()=>{setTab("inspect");setError("")}}>Inspector</button></div><div className="nav-right"><span className="network"><i/> ELYSIUM · 99901</span><a className="external" href="https://composites.montramarkets.xyz/" target="_blank" rel="noreferrer">Montra ↗</a></div></nav>
+  {tab==="rewards"?<section className="dashboard shell">
+   <div className="dash-head"><div><span className="eyebrow"><i/> COMPOSITE DISCOVERY</span><h1>Rewards watchlist<span>.</span></h1><p>Composites with reward collection enabled in their onchain configuration.</p></div><a className="outline" href="https://composites.montramarkets.xyz/" target="_blank" rel="noreferrer">Explore all Composites ↗</a></div>
+   <div className="list-meta"><div><b>{rewardSamples.length}</b> verified demo Composites</div><span>{checking?<><i className="spinner"/> Checking Elysium…</>:"ONCHAIN CHECK"}</span></div>
+   {error&&<div className="error">{error}</div>}
+   <div className="sample-list">{samples.map(s=>{const d=s.data;if(d&&d.rewardLegCount===0)return null;const legs=d?.assets.filter(a=>a.rewardEnabled)||[];return <article className="sample" key={s.address}><div className={"sample-icon "+s.tone}>{s.symbol}</div><div className="sample-info"><div className="sample-title"><h2>{d?.name||s.name}</h2><span className={d?"verified":s.error?"failed":"pending"}>{d?"● ONCHAIN VERIFIED":s.error?"CHECK FAILED":"CHECKING"}</span></div><p>{legs.length?legs.map(a=>a.symbol||short(a.address)).join(" · ")+" reward-enabled":s.assets+" reward-enabled"}</p><div className="address">{short(s.address)} <button onClick={()=>void navigator.clipboard.writeText(s.address)}>Copy address</button></div></div><div className="sample-actions"><b>{d?String(d.rewardLegCount).padStart(2,"0"):"—"}<small>REWARD LEGS</small></b><button disabled={!d} onClick={()=>{setValue("https://composites.montramarkets.xyz/c/"+s.address);setData(d||null);setTab("inspect")}}>Inspect →</button><a href={"https://composites.montramarkets.xyz/c/"+s.address} target="_blank" rel="noreferrer">View on Montra ↗</a></div></article>})}</div>
+   {!checking&&samples.every(s=>s.error)?<div className="empty"><b>Could not read the demo contracts.</b><p>Try refreshing, or inspect a Composite manually.</p></div>:null}
+   <div className="list-note"><b>About this list</b><p>These are verified demo examples, not a complete index of every Composite on Montra. Use Explore all Composites to browse the full catalogue. HarvestMate reads each sample directly from Elysium and lists it only when at least one reward flag is enabled.</p></div>
+  </section>:<section className="inspector shell">
+   <div className="inspect-heading"><span className="eyebrow"><i/> READ-ONLY CONTRACT INSPECTOR</span><h1>Inspect a Composite<span>.</span></h1><p>Paste a Montra Composite link or contract address to read its recipe and reward settings.</p></div>
+   <form className="inspect-form" onSubmit={submit}><label htmlFor="composite">COMPOSITE LINK OR CONTRACT ADDRESS</label><div className="input-row"><input id="composite" value={value} onChange={e=>setValue(e.target.value)} spellCheck={false} placeholder="Paste a Composite link or 0x address"/><button className="primary" disabled={loading||!value.trim()}>{loading?"Inspecting…":"Inspect →"}</button></div><div className="form-foot"><button type="button" onClick={()=>setValue("https://composites.montramarkets.xyz/c/"+BEDROCK)}>Use Bedrock demo</button><span>Live Elysium reads · No wallet required</span></div></form>
+   {error&&<div className="error"><b>Inspection failed</b><p>{error}</p></div>}
+   {data?<div className="result"><div className="result-head"><div><span className="result-avatar">{data.symbol.slice(0,1)}</span><div><h2>{data.name}</h2><small>{data.symbol} · {short(data.address)}</small></div></div><a href={"https://composites.montramarkets.xyz/c/"+data.address} target="_blank" rel="noreferrer">Open on Montra ↗</a></div>
+    <div className="metrics"><div><small>UNDERLYING ASSETS</small><b>{data.assets.length}</b></div><div><small>REWARD-ENABLED TOKENS</small><b>{data.rewardLegCount}</b></div><div><small>CLAIM MASK</small><b>{data.claimMask}</b></div></div>
+    <div className="asset-panel"><div className="panel-head"><div><span className="eyebrow">THE RECIPE</span><h3>Tokens held by this Composite</h3></div><span>{data.assets.length} ASSETS</span></div>{data.assets.map(a=><div className="asset" key={a.address}><div><small>{String(a.index+1).padStart(2,"0")}</small><b>{a.symbol||short(a.address)}</b><code>{short(a.address)}</code></div><div><b>{a.balanceFormatted??"Unavailable"}</b><small>Token balance, not pending rewards</small></div><span className={a.rewardEnabled?"flag-on":"flag-off"}>{a.rewardEnabled?"REWARD ENABLED":"NOT ENABLED"}</span></div>)}<p>A reward-enabled flag means the Composite is configured to collect this token's holder rewards. It does not mean rewards are currently waiting to be collected.</p></div>
+    <div className="preflight"><div><span className="eyebrow">READ-ONLY DRY RUN</span><h3>Test the harvest path.</h3><p>Simulate each enabled reward leg and the full harvest call. This is an eth_call, not a transaction.</p><button className="primary" disabled={simulating||data.rewardLegCount===0} onClick={()=>void inspect(value,"simulate",data.address)}>{simulating?"Checking…":"Simulate harvest →"}</button></div><div className="preflight-box">{data.simulation?<><b className={data.simulation.aggregate.status}>{data.simulation.aggregate.status==="passed"?"Full harvest simulation passed":data.simulation.aggregate.status==="failed"?"Full harvest simulation reverted":"Simulation skipped"}</b><p>{data.simulation.note}</p>{data.simulation.legs.map(l=><div className="leg" key={l.index}><span>{data.assets.find(a=>a.index===l.index)?.symbol||short(l.assetAddress)}</span><b className={l.status}>{l.status==="passed"?"Preflight passed":"Preflight reverted"}</b></div>)}{failed>0&&passed>0?<p>Some individual legs passed while others reverted. No harvest was executed.</p>:null}</>:<div className="waiting">Run the check to inspect whether the harvest call currently simulates.</div>}</div></div>
+    <div className="safety"><b>✓ Nothing has been signed or sent.</b><span>A passing simulation is not proof that rewards are owed or that a future transaction will succeed.</span></div>
+   </div>:<div className="empty"><b>No Composite inspected yet.</b><p>Paste a link above or select one from the Rewards watchlist.</p><button onClick={()=>setTab("rewards")}>Back to Rewards</button></div>}
+  </section>}
+  <footer className="footer shell"><a className="brand" href="#" onClick={e=>{e.preventDefault();setWelcome(true)}}><Brand/>harvestmate</a><div><a href="https://composites.montramarkets.xyz/" target="_blank" rel="noreferrer">Montra Composites ↗</a><a href="https://montralaunch.com/docs/composites" target="_blank" rel="noreferrer">Docs ↗</a><a href="https://github.com/fawazfff/HarvestMate" target="_blank" rel="noreferrer">GitHub ↗</a></div><small>Read-only tools for Montra Composites · Elysium</small></footer>
+ </main>
 }
