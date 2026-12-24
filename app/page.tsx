@@ -19,7 +19,7 @@ function Brand(){return <span className="brand-mark"><svg viewBox="0 0 36 36"><p
 
 export default function Home(){
  const [welcome,setWelcome]=useState(true),[tab,setTab]=useState<"rewards"|"inspect">("rewards");
- const [samples]=useState<Sample[]>(SAMPLES.map(s=>({...s}))),[checking,setChecking]=useState(false);
+ const [samples,setSamples]=useState<Sample[]>(SAMPLES.map(s=>({...s}))),[checking,setChecking]=useState(false);
  const [value,setValue]=useState("https://composites.montramarkets.xyz/c/"+BEDROCK);
  const [data,setData]=useState<Inspection|null>(null),[loading,setLoading]=useState(false),[simulating,setSimulating]=useState(false),[error,setError]=useState("");
  useEffect(()=>{if(welcome||tab!=="rewards"||samples.some(s=>s.data||s.error))return;let alive=true;setChecking(true);
