@@ -20,7 +20,7 @@ const elysium = {
   id: 99901,
   name: "Elysium",
   nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 },
-  rpcUrls: { default: { http: [RPC_URL] } }
+  rpcUrls: { default: { http: [PRIMARY_RPC_URL, FALLBACK_RPC_URL] } }
 } as const;
 
 const client = createPublicClient({
