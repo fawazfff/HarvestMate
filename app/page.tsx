@@ -72,7 +72,7 @@ export default function HomePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           value: compositeUrl,
-          address: inspection?.address,
+          address: action === "simulate" ? inspection?.address : undefined,
           action
         })
       });
