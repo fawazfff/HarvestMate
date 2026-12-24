@@ -54,7 +54,8 @@ The MVP focuses on making this state understandable before a user takes action.
 - Reject malformed input before calling the RPC.
 
 ### FR-2: Network safety
-- Use Montra's documented Elysium RPC: https://montralaunch.com/api/rpc.
+- Use the Elysium public mainnet RPC first: https://rpc.elysium.kinetiq.xyz.
+- Fall back to Montra's documented gateway: https://montralaunch.com/api/rpc.
 - Confirm eth_chainId is 99901 before inspecting.
 - Never silently switch to a testnet or another chain.
 
@@ -103,6 +104,7 @@ Use the user's LunchDrop visual language as the design reference:
 - Next.js route handler keeps RPC requests server-side.
 - No database, authentication, analytics vendor, or wallet SDK required for this MVP.
 - No environment variables are required for the documented public RPC.
+- Uses the network's public Elysium RPC first, with the Montra gateway as a fallback because the Montra gateway returned HTTP 403 from the Vercel runtime during deployment verification.
 
 ## 8. Trust and safety rules
 
