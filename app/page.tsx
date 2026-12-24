@@ -93,7 +93,6 @@ export default function HomePage() {
     void callInspector("inspect");
   }
 
-  const markedAssets = inspection?.assets.filter((asset) => asset.rewardEnabled) ?? [];
   const passedLegs = inspection?.simulation?.legs.filter((leg) => leg.status === "passed").length ?? 0;
   const failedLegs = inspection?.simulation?.legs.filter((leg) => leg.status === "failed").length ?? 0;
 
@@ -148,17 +147,17 @@ export default function HomePage() {
           <div className="orbit orbit-one" />
           <div className="orbit orbit-two" />
           <article className="inspector-preview">
-            <div className="preview-topline"><span>COMPOSITE INSPECTOR</span><span className="preview-live"><i /> LIVE</span></div>
-            <div className="preview-title"><div className="preview-token-mark">B</div><div><b>Bedrock</b><small>BEDROCK · ELYSIUM</small></div><span className="preview-verified">↗</span></div>
+            <div className="preview-topline"><span>PRODUCT PREVIEW</span><span className="preview-live">EXAMPLE</span></div>
+            <div className="preview-title"><div className="preview-token-mark">B</div><div><b>Bedrock</b><small>SAMPLE COMPOSITE · ELYSIUM</small></div><span className="preview-verified">↗</span></div>
             <div className="preview-stats">
-              <div><small>ASSETS</small><strong>03</strong></div>
-              <div><small>CLAIM LEGS</small><strong>01</strong></div>
-              <div><small>MODE</small><strong>READ</strong></div>
+              <div><small>ASSETS</small><strong>LIVE</strong></div>
+              <div><small>CLAIM MASK</small><strong>READ</strong></div>
+              <div><small>MODE</small><strong>SAFE</strong></div>
             </div>
             <div className="preview-divider" />
-            <div className="preview-row"><span className="preview-dot active" /><div><b>Reward leg marked</b><small>MONTRA · KNTQ rewards</small></div><span className="row-check">✓</span></div>
-            <div className="preview-row"><span className="preview-dot" /><div><b>Preflight ready</b><small>Simulate without a wallet</small></div><span className="row-arrow">→</span></div>
-            <div className="preview-bottom"><span>BEDROCK EXAMPLE</span><span>99901</span></div>
+            <div className="preview-row"><span className="preview-dot active" /><div><b>Reward flag mapping</b><small>Shown after inspection</small></div><span className="row-check">✓</span></div>
+            <div className="preview-row"><span className="preview-dot" /><div><b>Harvest preflight</b><small>Read-only simulation</small></div><span className="row-arrow">→</span></div>
+            <div className="preview-bottom"><span>ILLUSTRATIVE PREVIEW</span><span>99901</span></div>
           </article>
           <span className="float-chip chip-one">No approvals needed ✓</span>
           <span className="float-chip chip-two">Onchain state only</span>
