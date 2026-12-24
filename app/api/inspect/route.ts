@@ -51,9 +51,27 @@ function extractAddress(value: unknown): Address | null {
 
 function explainError(error: unknown) {
   if (error && typeof error === "object") {
-    const object = error as { shortMessage?: string; details?: string; message?: string };
-    const reason = object.shortMessage || object.details || object.message;
-    if (reason) return String(reason).split("\n")[0].slice(0, 180);
+    const object = error as {
+      name?: string;
+      shortMessage?: string;
+      details?: string;
+      message?: string;
+      url?: string;
+      status?: number;
+      cause?: unknown;
+    };
+    const cause = object.cause && typeof object.cause === "object"
+      ? String((object.cause as { message?: string; name?: string }).message || (object.cause as { name?: string }).name || "")
+      : String(object.cause || "");
+    const parts = [
+      object.shortMessage,
+      object.details,
+      object.status ? `HTTP ${object.status}` : "",
+      object.url,
+      cause,
+      object.message
+    ].filter(Boolean);
+    if (parts.length) return parts.join(" | ").split("\n")[0].slice(0, 260);
   }
   return "The RPC simulation reverted or could not complete.";
 }
@@ -186,6 +204,7 @@ export async function POST(request: NextRequest) {
       verification: "Composite-compatible contract interface read on Elysium. This version does not attest factory provenance."
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
+    console.error("HarvestMate inspection error", error);
     return NextResponse.json({
       error: explainError(error) + " Confirm the link is a Montra Composite and try again."
     }, { status: 502 });
