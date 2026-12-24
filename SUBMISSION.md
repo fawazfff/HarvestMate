@@ -16,7 +16,7 @@
 
 HarvestMate is a reward discovery and harvest preflight tool for Montra Composites. Its Rewards watchlist checks two verified demo Composites on Elysium and surfaces their reward-enabled assets. Users can inspect a sample or paste any Composite link to read its onchain recipe and claim mask, then simulate each enabled harvest leg alongside the full harvest call. The checks use read-only EVM calls. No wallet connection, approval, gas payment or transaction is required.
 
-## The problem
+## Elysium precompile integration\n\nHarvestMate also reads Elysium ArbOS precompiles directly. The server verifies chain ID `99901`, calls `ArbGasInfo` (`0x...006c`) `getPricesInWei()` and `ArbSys` (`0x...0064`) `arbBlockNumber()`, and decodes all six gas-pricing return values. The dashboard shows the current L2 block, total L2 gas price, L1 calldata price per byte, and the congestion component. This is live network context only, not a transaction-specific harvest fee estimate. Both calls are read-only and independently refreshed.\n\n## The problem
 
 A Composite can contain several tokens, but only the tokens marked for rewards at creation can have their holder rewards collected by that Composite. A holder needs to understand those reward settings and check whether the current harvest call is viable before attempting an onchain transaction.
 
