@@ -191,3 +191,14 @@ export async function POST(request: NextRequest) {
     }, { status: 502 });
   }
 }
+
+export async function GET(request: NextRequest) {
+  const value = request.nextUrl.searchParams.get("value") || request.nextUrl.searchParams.get("address") || "";
+  const action = request.nextUrl.searchParams.get("action") === "simulate" ? "simulate" : "inspect";
+  const body = new NextRequest(request.url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ value, action })
+  });
+  return POST(body);
+}
