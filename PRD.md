@@ -84,7 +84,7 @@ The MVP focuses on making this state understandable before a user takes action.
 - Do not add gas costs or fees to the user's balance.
 - Do not present an eth_call result as a completed harvest.
 
-## 6. UX and visual direction
+### FR-7: Elysium ArbOS precompile intelligence\n- Verify the RPC chain ID is exactly `99901` before accepting precompile data.\n- Read `ArbGasInfo.getPricesInWei()` at `0x...006c` and decode all six `uint256` values in ABI order.\n- Read `ArbSys.arbBlockNumber()` at `0x...0064`.\n- Display the current L2 block, total L2 gas price, L1 calldata price per byte, and congestion component.\n- Refresh independently of Composite inspection every 30 seconds.\n- Show loading, verified, stale/unavailable and error states. Never imply the network prices are an exact fee quote for a harvest call.\n\n## 6. UX and visual direction
 
 Use the user's LunchDrop visual language as the design reference:
 - Warm cream/paper base with charcoal ink.
