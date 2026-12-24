@@ -14,7 +14,7 @@
 
 ## Short description
 
-HarvestMate is a live reward inspector and harvest preflight tool for Montra Composites. Paste a Composite link to read its onchain recipe and reward claim mask, see which underlying assets are marked for reward collection, and simulate each enabled harvest leg alongside the full harvest call. The checks use read-only EVM calls. No wallet connection, approval, gas payment or transaction is required.
+HarvestMate is a reward discovery and harvest preflight tool for Montra Composites. Its Rewards watchlist checks two verified demo Composites on Elysium and surfaces their reward-enabled assets. Users can inspect a sample or paste any Composite link to read its onchain recipe and claim mask, then simulate each enabled harvest leg alongside the full harvest call. The checks use read-only EVM calls. No wallet connection, approval, gas payment or transaction is required.
 
 ## The problem
 
