@@ -8,7 +8,8 @@ const SAMPLES = [{name:"Bedrock",symbol:"B",address:BEDROCK,assets:"MONTRA",tone
 const ELYSIUM = {id:99901,name:"Elysium",nativeCurrency:{name:"HYPE",symbol:"HYPE",decimals:18},rpcUrls:{default:{http:["https://rpc.elysium.kinetiq.xyz"]}}} as const;
 const COMPOSITE_ABI = parseAbi(["function claimMask() view returns (uint256)","function harvest(uint256 mask)"]);
 
-declare global { interface Window { ethereum?: EIP1193Provider } }
+type InjectedProvider = EIP1193Provider & { on?: (event:string, listener:(value:unknown)=>void)=>void; removeListener?: (event:string, listener:(value:unknown)=>void)=>void };
+declare global { interface Window { ethereum?: InjectedProvider } }
 type Asset = {address:string;symbol:string|null;decimals:number|null;balanceRaw:string|null;balanceFormatted:string|null;rewardEnabled:boolean;index:number};
 type Simulation = {aggregate:{status:"passed"|"failed"|"skipped";reason?:string};legs:Array<{index:number;assetAddress:string;status:"passed"|"failed";reason?:string}>;simulatedAt:string;note:string};
 type Inspection = {address:string;network:string;chainId:number;name:string;symbol:string;decimals:number;totalSupply:string;totalSupplyFormatted:string;claimMask:string;rewardLegCount:number;assets:Asset[];inspectedAt:string;simulation?:Simulation;verification:string};
