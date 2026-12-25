@@ -1,35 +1,40 @@
-# HarvestMate · Montra Builders submission
+# HarvestMate · Composites competition submission
 
 ## Project
 
 **Name:** HarvestMate
 
-**Tagline:** See what a Composite can collect before you call harvest.
+**Tagline:** See what your Composite can earn.
 
 **Live demo:** https://harvestmate.vercel.app
 
 **Source:** https://github.com/fawazfff/HarvestMate
 
-**Product requirements:** PRD.md
+**Competition:** https://composites.montramarkets.xyz/competition — "something that isn't a token": an app. It also uses Elysium's precompiles.
 
 ## Short description
 
-HarvestMate is a reward discovery and harvest preflight tool for Montra Composites. Its Rewards watchlist checks two verified demo Composites on Elysium and surfaces their reward-enabled assets. Users can inspect a sample or paste any Composite link to read its onchain recipe and claim mask, then simulate each enabled harvest leg alongside the full harvest call. The inspection and preflight checks use read-only EVM calls. Users can connect an injected wallet on Elysium, re-check the live claim mask, simulate `harvest(mask)` from their own account, and explicitly approve the transaction in their wallet. Harvests are never automatic; the user pays any network gas.
+HarvestMate is a reward discovery, inspection and harvest tool for Montra Composites. Its catalogue lists every Composite from Montra's public API, verifying each claim mask live on Elysium to show which tokens have reward collection enabled (28 of 55 at last check), with holders, held value and stranded-reward warnings. Users can search, filter and watchlist Composites, then open any of them (or paste any Composite link) in a factory-verified inspector that shows the recipe, balances, what one share holds, recent Harvested events, and a per-leg plus full-mask harvest simulation with a gas estimate priced from the ArbGasInfo precompile. Finally, users can connect a wallet, re-check the live claim mask, simulate from their own account, and explicitly approve a real `harvest(mask)` transaction. Harvests are never automatic; the user pays any network gas, and after confirmation HarvestMate shows the Composite's balance changes.
 
-## Elysium precompile integration\n\nHarvestMate also reads Elysium ArbOS precompiles directly. The server verifies chain ID `99901`, calls `ArbGasInfo` (`0x...006c`) `getPricesInWei()` and `ArbSys` (`0x...0064`) `arbBlockNumber()`, and decodes all six gas-pricing return values. The dashboard shows the current L2 block, total L2 gas price, L1 calldata price per byte, and the congestion component. This is live network context only, not a transaction-specific harvest fee estimate. Both calls are read-only and independently refreshed.\n\n## The problem
+## The problem
 
-A Composite can contain several tokens, but only the tokens marked for rewards at creation can have their holder rewards collected by that Composite. A holder needs to understand those reward settings and check whether the current harvest call is viable before attempting an onchain transaction.
+A Composite can contain several tokens, but only the tokens marked for rewards at creation can have their holder rewards collected by that Composite. Those marks are fixed for life, rewards owed to an unmarked token can never be collected, and redeeming does not collect waiting rewards. Holders and creators need a quick way to see which Composites can collect what, whether the harvest call currently works, what it would cost, and to trigger it safely.
 
 ## What HarvestMate does
 
-1. Accepts a Composite page URL or contract address.
-2. Reads the Composite's metadata, asset recipe, supply and claimMask from Elysium.
-3. Maps each reward-enabled bit to the underlying asset at the same index.
-4. Reads each asset's current balance held by the Composite.
-5. Simulates every marked harvest leg independently.
-6. Simulates the full claim mask and reports pass/revert results.
+1. Builds a live catalogue of every Composite from Montra's public API, verifying each claimMask and asset list onchain, with a CompositeFactory seed plus log scanning as fallback.
+2. Surfaces reward-enabled Composites first, with search, a reward-only filter and a device-local watchlist.
+3. Verifies any inspected address against the factory's `isComposite` and warns when an address is not factory-recognised.
+4. Reads the recipe, balances, total supply and per-share holdings (`previewRedeem` for one share).
+5. Scans recent blocks for `Harvested` events.
+6. Simulates every marked harvest leg independently, then the full claim mask, and estimates gas priced with the live precompile gas price.
+7. Connects an injected wallet on Elysium, re-checks the mask, simulates from the connected account, requests explicit wallet approval, broadcasts `harvest(mask)`, tracks the receipt, and shows before/after balance changes.
 
-Inspection is read-only. Live harvest is an explicit user action: the app re-reads the claim mask, simulates from the connected account, requests wallet confirmation, broadcasts the harvest call, and tracks its receipt. It does not claim rewards are owed or promise that a harvest will succeed.
+It does not claim rewards are owed or promise that a harvest will succeed.
+
+## Elysium precompile integration
+
+HarvestMate reads Elysium ArbOS precompiles directly. The server verifies chain ID `99901`, calls `ArbGasInfo` (`0x...006c`) `getPricesInWei()` and `ArbSys` (`0x...0064`) `arbBlockNumber()`, and decodes all six gas-pricing return values. The dashboard shows the current L2 block, total L2 gas price, L1 calldata price per byte, and the congestion component, refreshing every 30 seconds with stale/unavailable states. The total gas price also prices the inspector's harvest gas estimate in HYPE. Both calls are read-only.
 
 ## Verified live examples
 
@@ -37,42 +42,38 @@ Inspection is read-only. Live harvest is an explicit user action: the app re-rea
 
 https://composites.montramarkets.xyz/c/0x78688be7f30a2c57614ea3ac62ad48bcc8c69806
 
-- 3 underlying assets.
-- claimMask = 1.
-- MONTRA is the single reward-enabled asset.
-- The individual MONTRA harvest simulation passed.
-- The full harvest simulation passed.
+- 3 underlying assets, claimMask = 1, MONTRA is the single reward-enabled asset.
+- Factory `isComposite` returns true.
+- Individual and full harvest simulations pass; `Harvested(uint256)` events are present in recent history.
 
 ### Meme Mania
 
 https://composites.montramarkets.xyz/c/0x5a4e29bffc1475b61cde0034181edbfde1983ddd
 
-- 4 underlying assets.
-- claimMask = 3.
-- EACCAT and BLOB are reward-enabled.
-- Both individual harvest simulations passed.
-- The full harvest simulation passed.
+- 4 underlying assets, claimMask = 3, EACCAT and BLOB are reward-enabled.
+- Both individual harvest simulations and the full simulation pass.
 
-These results were read from Elysium mainnet, chain ID 99901, on December 24, 2026. They are point-in-time simulation results, not guarantees about future calls.
+These results were read from Elysium mainnet, chain ID 99901, in December 2026. They are point-in-time results, not guarantees about future calls.
 
 ## One-minute demo
 
-1. Open https://harvestmate.vercel.app.
-2. Leave the Bedrock link in the input and click Inspect Composite.
-3. Show the three assets and the MONTRA reward flag.
-4. Click Simulate harvest and show the individual and aggregate passed results.
-5. Paste the Meme Mania link.
-6. Show that two reward legs are marked and that both individual simulations plus the aggregate simulation pass.
-7. Point out the read-only notice: no wallet connected and no transaction sent.
+1. Open https://harvestmate.vercel.app and click **Open HarvestMate**.
+2. Show the catalogue: reward-enabled Composites first, with live claim masks. Search for a reward token.
+3. Click **Inspect** on Bedrock. Point out the factory-verified badge, the MONTRA reward flag, and the per-share column.
+4. Show the recent Harvested events.
+5. Click **Simulate harvest**: per-leg and full-mask results, plus the gas estimate in HYPE from the precompile price.
+6. Optionally connect a wallet to show the live harvest panel and its safety checks. No transaction is sent without wallet approval.
+
+A shareable deep link opens the inspector directly: https://harvestmate.vercel.app/?c=0x78688be7f30a2c57614ea3ac62ad48bcc8c69806
 
 ## Technical details
 
-- Next.js App Router, React and TypeScript.
-- viem for Elysium reads and eth_call simulations.
-- Elysium mainnet, chain ID 99901.
-- Kinetiq's public Elysium RPC with Montra's RPC gateway as fallback.
-- No database, private keys, wallet connection or paid API required.
+- Next.js App Router, React and TypeScript; viem for Elysium reads, `eth_call` simulations and wallet transactions.
+- Elysium mainnet, chain ID 99901, with RPC fallback across Kinetiq, Montra and the Montra gateway.
+- CompositeFactory `0x8263e6da770ee872c48a57e934fc633f519205ab` (as published at api.montramarkets.xyz/api/config) for provenance and catalogue discovery.
+- Server-side caching and rate limiting on the inspect API; catalogue and history responses are cached briefly.
+- No database, private keys or paid API required. Unit tests cover address parsing, claim-mask mapping, gas estimation, catalogue ordering, rate limiting and precompile decoding; CI runs tests, lint and build.
 
 ## Scope and honesty
 
-HarvestMate currently inspects and simulates. It does not send a real harvest transaction, run a background keeper, calculate an exact pending reward amount, or split/recover actual rewards. A successful simulation only means the call did not revert at the time of the check. It does not prove rewards are owed or guarantee a later transaction will succeed.
+HarvestMate does not run a background keeper, calculate an exact pending reward amount, or split/recover rewards to holders — collected rewards stay inside the Composite by design. The catalogue comes from Montra's public API with onchain claim-mask verification and a factory-seed fallback, so a Composite created moments ago may take a refresh to appear. Harvest history covers roughly the last million blocks. A successful simulation only means the call did not revert at the time of the check.

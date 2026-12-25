@@ -1,228 +1,241 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { Address } from "viem";
 import {
-  createPublicClient,
-  formatUnits,
-  fallback,
-  http,
-  isAddress,
-  parseAbi,
-  type Address
-} from "viem";
+  assertElysium,
+  client,
+  compositeAbi,
+  inspectComposite,
+  recentHarvests
+} from "@/lib/chain";
+import { createRateLimiter, extractCompositeAddress } from "@/lib/harvestmate.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
-const PRIMARY_RPC_URL = "https://rpc.elysium.kinetiq.xyz";
-const FALLBACK_RPC_URL = "https://montralaunch.com/api/rpc";
 const ZERO_SIMULATOR = "0x0000000000000000000000000000000000000001" as Address;
+const allowRequest = createRateLimiter({ limit: 90, windowMs: 60_000 });
 
-const elysium = {
-  id: 99901,
-  name: "Elysium",
-  nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 },
-  rpcUrls: { default: { http: [PRIMARY_RPC_URL, FALLBACK_RPC_URL] } }
-} as const;
+type CacheEntry = { at: number; body: unknown };
+const inspectCache = new Map<string, CacheEntry>();
+const historyCache = new Map<string, CacheEntry>();
+const INSPECT_CACHE_MS = 20_000;
+const HISTORY_CACHE_MS = 5 * 60_000;
 
-const client = createPublicClient({
-  chain: elysium,
-  transport: fallback([
-    http(PRIMARY_RPC_URL, { timeout: 12_000, retryCount: 0 }),
-    http(FALLBACK_RPC_URL, { timeout: 12_000, retryCount: 0 })
-  ], { rank: false })
-});
-
-const compositeAbi = parseAbi([
-  "function name() view returns (string)",
-  "function symbol() view returns (string)",
-  "function decimals() view returns (uint8)",
-  "function totalSupply() view returns (uint256)",
-  "function assets() view returns (address[])",
-  "function claimMask() view returns (uint256)",
-  "function harvest(uint256 mask)"
-]);
-
-const erc20Abi = parseAbi([
-  "function symbol() view returns (string)",
-  "function decimals() view returns (uint8)",
-  "function balanceOf(address account) view returns (uint256)"
-]);
-
-function extractAddress(value: unknown): Address | null {
-  if (typeof value !== "string") return null;
-  const match = value.match(/0x[a-fA-F0-9]{40}/);
-  if (!match || !isAddress(match[0], { strict: false })) return null;
-  return match[0] as Address;
+function clientKey(request: NextRequest) {
+  return (
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    request.headers.get("x-real-ip") ||
+    "unknown"
+  );
 }
 
 function explainError(error: unknown) {
   if (error && typeof error === "object") {
-    const object = error as {
-      name?: string;
-      shortMessage?: string;
-      details?: string;
-      message?: string;
-      url?: string;
-      status?: number;
-      cause?: unknown;
-    };
-    const cause = object.cause && typeof object.cause === "object"
-      ? String((object.cause as { message?: string; name?: string }).message || (object.cause as { name?: string }).name || "")
-      : String(object.cause || "");
-    const parts = [
-      object.shortMessage,
-      object.details,
-      object.status ? `HTTP ${object.status}` : "",
-      object.url,
-      cause,
-      object.message
-    ].filter(Boolean);
-    if (parts.length) return parts.join(" | ").split("\n")[0].slice(0, 260);
+    const object = error as { shortMessage?: string; details?: string };
+    const message = object.shortMessage || object.details;
+    if (message) return message.split("\n")[0].slice(0, 220);
   }
-  return "The RPC simulation reverted or could not complete.";
+  return "The RPC call reverted or could not complete.";
 }
 
-async function readAsset(address: Address, composite: Address, index: number, rewardEnabled: boolean) {
-  const [symbolResult, decimalsResult, balanceResult] = await Promise.allSettled([
-    client.readContract({ address, abi: erc20Abi, functionName: "symbol" }),
-    client.readContract({ address, abi: erc20Abi, functionName: "decimals" }),
-    client.readContract({ address, abi: erc20Abi, functionName: "balanceOf", args: [composite] })
-  ]);
+async function handle(value: unknown, action: string) {
+  const address = extractCompositeAddress(value) as Address | null;
+  if (!address) {
+    return NextResponse.json(
+      { error: "Paste a valid Montra Composite page link or a single 0x contract address." },
+      { status: 400 }
+    );
+  }
 
-  const symbol = symbolResult.status === "fulfilled" ? symbolResult.value : null;
-  const decimals = decimalsResult.status === "fulfilled" ? Number(decimalsResult.value) : null;
-  const balanceRaw = balanceResult.status === "fulfilled" ? balanceResult.value.toString() : null;
-  const balanceFormatted = balanceResult.status === "fulfilled" && decimals !== null
-    ? formatUnits(balanceResult.value, decimals)
-    : null;
+  const chainId = await assertElysium();
 
-  return { address, symbol, decimals, balanceRaw, balanceFormatted, rewardEnabled, index };
-}
-
-export async function POST(request: NextRequest) {
-  try {
-    const body = await request.json().catch(() => ({}));
-    const action = body?.action === "simulate" ? "simulate" : "inspect";
-    const address = extractAddress(body?.address || body?.value);
-
-    if (!address) {
-      return NextResponse.json({ error: "Paste a valid Composite page link or 0x contract address." }, { status: 400 });
+  if (action === "history") {
+    const cached = historyCache.get(address.toLowerCase());
+    if (cached && Date.now() - cached.at < HISTORY_CACHE_MS) {
+      return NextResponse.json(cached.body, {
+        headers: { "Cache-Control": "public, max-age=60" }
+      });
     }
+    const history = await recentHarvests(address);
+    const body = { address, chainId, ...history, checkedAt: new Date().toISOString() };
+    historyCache.set(address.toLowerCase(), { at: Date.now(), body });
+    return NextResponse.json(body, {
+      headers: { "Cache-Control": "public, max-age=60" }
+    });
+  }
 
-    const chainId = await client.getChainId();
-    if (chainId !== 99901) {
-      return NextResponse.json({ error: "The configured RPC did not report Elysium chain ID 99901. No inspection was performed." }, { status: 502 });
+  if (action === "inspect") {
+    const cached = inspectCache.get(address.toLowerCase());
+    if (cached && Date.now() - cached.at < INSPECT_CACHE_MS) {
+      return NextResponse.json(cached.body, {
+        headers: { "Cache-Control": "public, max-age=15" }
+      });
     }
+  }
 
-    const bytecode = await client.getCode({ address });
-    if (!bytecode || bytecode === "0x") {
-      return NextResponse.json({ error: "There is no contract code at this address on Elysium. Check that you pasted the Composite address, not a wallet address." }, { status: 404 });
-    }
+  const inspection = await inspectComposite(address);
+  if (!inspection) {
+    return NextResponse.json(
+      {
+        error:
+          "There is no contract code at this address on Elysium. Check that you pasted the Composite address, not a wallet address."
+      },
+      { status: 404 }
+    );
+  }
 
-    const [name, symbol, decimals, totalSupply, assets, claimMask] = await Promise.all([
-      client.readContract({ address, abi: compositeAbi, functionName: "name" }),
-      client.readContract({ address, abi: compositeAbi, functionName: "symbol" }),
-      client.readContract({ address, abi: compositeAbi, functionName: "decimals" }),
-      client.readContract({ address, abi: compositeAbi, functionName: "totalSupply" }),
-      client.readContract({ address, abi: compositeAbi, functionName: "assets" }),
-      client.readContract({ address, abi: compositeAbi, functionName: "claimMask" })
-    ]);
+  let simulation:
+    | {
+        aggregate: { status: "passed" | "failed" | "skipped"; reason?: string };
+        legs: Array<{
+          index: number;
+          assetAddress: string;
+          status: "passed" | "failed";
+          reason?: string;
+        }>;
+        gasUnits: string | null;
+        simulatedAt: string;
+        note: string;
+      }
+    | undefined;
 
-    if (assets.length === 0 || assets.length > 16) {
-      return NextResponse.json({ error: "The contract returned an invalid Composite asset list." }, { status: 422 });
-    }
-
-    const assetRows = await Promise.all(assets.map(async (asset, index) => {
-      const rewardEnabled = (claimMask & (1n << BigInt(index))) !== 0n;
-      return readAsset(asset, address, index, rewardEnabled);
-    }));
-
-    const rewardLegs = assetRows.filter((asset) => asset.rewardEnabled);
-    let simulation: {
-      aggregate: { status: "passed" | "failed" | "skipped"; reason?: string };
-      legs: Array<{ index: number; assetAddress: string; status: "passed" | "failed"; reason?: string }>;
-      simulatedAt: string;
-      note: string;
-    } | undefined;
-
-    if (action === "simulate") {
-      if (rewardLegs.length === 0) {
-        simulation = {
-          aggregate: { status: "skipped" },
-          legs: [],
-          simulatedAt: new Date().toISOString(),
-          note: "No reward-enabled legs are marked in this Composite."
-        };
-      } else {
-        const legs = await Promise.all(rewardLegs.map(async (asset) => {
-          const bit = 1n << BigInt(asset.index);
+  if (action === "simulate") {
+    const claimMask = BigInt(inspection.claimMask);
+    const rewardLegs = inspection.assets.filter((asset) => asset.rewardEnabled);
+    if (rewardLegs.length === 0) {
+      simulation = {
+        aggregate: { status: "skipped" },
+        legs: [],
+        gasUnits: null,
+        simulatedAt: new Date().toISOString(),
+        note: "No reward-enabled legs are marked in this Composite."
+      };
+    } else {
+      const legs = await Promise.all(
+        rewardLegs.map(async (asset) => {
           try {
             await client.simulateContract({
               account: ZERO_SIMULATOR,
               address,
               abi: compositeAbi,
               functionName: "harvest",
-              args: [bit]
+              args: [1n << BigInt(asset.index)]
             });
-            return { index: asset.index, assetAddress: asset.address, status: "passed" as const };
+            return {
+              index: asset.index,
+              assetAddress: asset.address,
+              status: "passed" as const
+            };
           } catch (error) {
-            return { index: asset.index, assetAddress: asset.address, status: "failed" as const, reason: explainError(error) };
+            return {
+              index: asset.index,
+              assetAddress: asset.address,
+              status: "failed" as const,
+              reason: explainError(error)
+            };
           }
-        }));
+        })
+      );
 
-        let aggregate: { status: "passed" | "failed"; reason?: string };
-        try {
-          await client.simulateContract({
+      let aggregate: { status: "passed" | "failed"; reason?: string };
+      let gasUnits: string | null = null;
+      try {
+        await client.simulateContract({
+          account: ZERO_SIMULATOR,
+          address,
+          abi: compositeAbi,
+          functionName: "harvest",
+          args: [claimMask]
+        });
+        aggregate = { status: "passed" };
+        gasUnits = await client
+          .estimateContractGas({
             account: ZERO_SIMULATOR,
             address,
             abi: compositeAbi,
             functionName: "harvest",
             args: [claimMask]
-          });
-          aggregate = { status: "passed" };
-        } catch (error) {
-          aggregate = { status: "failed", reason: explainError(error) };
-        }
-
-        simulation = {
-          aggregate,
-          legs,
-          simulatedAt: new Date().toISOString(),
-          note: "Read-only eth_call simulation. A pass means the call did not revert at simulation time; it does not prove rewards are owed or guarantee a later transaction."
-        };
+          })
+          .then((gas) => gas.toString())
+          .catch(() => null);
+      } catch (error) {
+        aggregate = { status: "failed", reason: explainError(error) };
       }
-    }
 
-    return NextResponse.json({
-      address,
-      network: "Elysium",
-      chainId,
-      name,
-      symbol,
-      decimals: Number(decimals),
-      totalSupply: totalSupply.toString(),
-      totalSupplyFormatted: formatUnits(totalSupply, Number(decimals)),
-      claimMask: claimMask.toString(),
-      rewardLegCount: rewardLegs.length,
-      assets: assetRows,
-      inspectedAt: new Date().toISOString(),
-      simulation,
-      verification: "Composite-compatible contract interface read on Elysium. This version does not attest factory provenance."
-    }, { headers: { "Cache-Control": "no-store" } });
+      simulation = {
+        aggregate,
+        legs,
+        gasUnits,
+        simulatedAt: new Date().toISOString(),
+        note: "Read-only eth_call simulation. A pass means the call did not revert at simulation time; it does not prove rewards are owed or guarantee a later transaction."
+      };
+    }
+  }
+
+  const body = {
+    ...inspection,
+    network: "Elysium",
+    chainId,
+    inspectedAt: new Date().toISOString(),
+    simulation,
+    verification:
+      inspection.factoryVerified === true
+        ? "Verified: Montra's CompositeFactory confirms this address is one of its Composites."
+        : inspection.factoryVerified === false
+          ? "Warning: Montra's CompositeFactory does not recognise this address. It exposes a Composite-like interface, but names prove nothing — check the address before trusting it."
+          : "Composite-compatible contract interface read on Elysium. Factory provenance could not be checked this time."
+  };
+
+  if (action === "inspect") {
+    inspectCache.set(address.toLowerCase(), { at: Date.now(), body });
+  }
+  return NextResponse.json(body, {
+    headers: { "Cache-Control": action === "inspect" ? "public, max-age=15" : "no-store" }
+  });
+}
+
+function parseAction(raw: unknown) {
+  return raw === "simulate" || raw === "history" ? raw : "inspect";
+}
+
+export async function POST(request: NextRequest) {
+  if (!allowRequest(clientKey(request))) {
+    return NextResponse.json(
+      { error: "Too many requests. Wait a minute and try again." },
+      { status: 429 }
+    );
+  }
+  try {
+    const body = await request.json().catch(() => ({}));
+    return await handle(body?.address || body?.value, parseAction(body?.action));
   } catch (error) {
     console.error("HarvestMate inspection error", error);
-    return NextResponse.json({
-      error: explainError(error) + " Confirm the link is a Montra Composite and try again."
-    }, { status: 502 });
+    return NextResponse.json(
+      { error: explainError(error) + " Confirm the link is a Montra Composite and try again." },
+      { status: 502 }
+    );
   }
 }
 
 export async function GET(request: NextRequest) {
-  const value = request.nextUrl.searchParams.get("value") || request.nextUrl.searchParams.get("address") || "";
-  const action = request.nextUrl.searchParams.get("action") === "simulate" ? "simulate" : "inspect";
-  const body = new NextRequest(request.url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ value, action })
-  });
-  return POST(body);
+  if (!allowRequest(clientKey(request))) {
+    return NextResponse.json(
+      { error: "Too many requests. Wait a minute and try again." },
+      { status: 429 }
+    );
+  }
+  try {
+    const value =
+      request.nextUrl.searchParams.get("value") ||
+      request.nextUrl.searchParams.get("address") ||
+      "";
+    return await handle(value, parseAction(request.nextUrl.searchParams.get("action")));
+  } catch (error) {
+    console.error("HarvestMate inspection error", error);
+    return NextResponse.json(
+      { error: explainError(error) + " Confirm the link is a Montra Composite and try again." },
+      { status: 502 }
+    );
+  }
 }

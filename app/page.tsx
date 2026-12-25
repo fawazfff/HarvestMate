@@ -1,96 +1,1439 @@
 "use client";
-import { FormEvent, useEffect, useState } from "react";
-import { createPublicClient, createWalletClient, custom, http, parseAbi, type Address, type EIP1193Provider } from "viem";
+
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  createPublicClient,
+  createWalletClient,
+  custom,
+  formatUnits,
+  http,
+  parseAbi,
+  type Address,
+  type EIP1193Provider
+} from "viem";
 
 const BEDROCK = "0x78688be7f30a2c57614ea3ac62ad48bcc8c69806";
-const MEME = "0x5a4e29bffc1475b61cde0034181edbfde1983ddd";
-const SAMPLES = [{name:"Bedrock",symbol:"B",address:BEDROCK,assets:"MONTRA",tone:"blue"},{name:"Meme Mania",symbol:"M",address:MEME,assets:"EACCAT · BLOB",tone:"purple"}];
-const ELYSIUM = {id:99901,name:"Elysium",nativeCurrency:{name:"HYPE",symbol:"HYPE",decimals:18},rpcUrls:{default:{http:["https://rpc.elysium.kinetiq.xyz"]}}} as const;
-const COMPOSITE_ABI = parseAbi(["function claimMask() view returns (uint256)","function harvest(uint256 mask)"]);
+const ELYSIUM = {
+  id: 99901,
+  name: "Elysium",
+  nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 },
+  rpcUrls: {
+    default: {
+      http: ["https://rpc.elysium.kinetiq.xyz", "https://rpc.montramarkets.xyz"]
+    }
+  }
+} as const;
+const COMPOSITE_ABI = parseAbi([
+  "function claimMask() view returns (uint256)",
+  "function harvest(uint256 mask)"
+]);
+const WATCHLIST_KEY = "harvestmate-watchlist";
 
-type InjectedProvider = EIP1193Provider & { on?: (event:string, listener:(value:unknown)=>void)=>void; removeListener?: (event:string, listener:(value:unknown)=>void)=>void };
-declare global { interface Window { ethereum?: InjectedProvider } }
-type Asset = {address:string;symbol:string|null;decimals:number|null;balanceRaw:string|null;balanceFormatted:string|null;rewardEnabled:boolean;index:number};
-type Simulation = {aggregate:{status:"passed"|"failed"|"skipped";reason?:string};legs:Array<{index:number;assetAddress:string;status:"passed"|"failed";reason?:string}>;simulatedAt:string;note:string};
-type Inspection = {address:string;network:string;chainId:number;name:string;symbol:string;decimals:number;totalSupply:string;totalSupplyFormatted:string;claimMask:string;rewardLegCount:number;assets:Asset[];inspectedAt:string;simulation?:Simulation;verification:string};
-type Sample = typeof SAMPLES[number] & {data?:Inspection;error?:string};
-type NetworkIntel = {status:"verified";network:string;chainId:number;arbBlockNumber:string;checkedAt:string;gas:{l1CalldataWeiPerByte:string;baseGasWei:string;congestionWei:string;totalGasWei:string;l1CalldataHypePerByte:string;baseGasHype:string;congestionHype:string;totalGasHype:string;congestionActive:boolean}};
-
-const short = (v:string) => v ? v.slice(0,6)+"..."+v.slice(-4) : "";
-async function readComposite(value:string, action:"inspect"|"simulate"="inspect", address?:string):Promise<Inspection>{
- const r=await fetch("/api/inspect",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({value,address,action})});
- const j=await r.json(); if(!r.ok) throw new Error(j.error||"Could not inspect this Composite."); return j as Inspection;
+type InjectedProvider = EIP1193Provider & {
+  on?: (event: string, listener: (value: unknown) => void) => void;
+  removeListener?: (event: string, listener: (value: unknown) => void) => void;
+};
+declare global {
+  interface Window {
+    ethereum?: InjectedProvider;
+  }
 }
-function Brand(){return <span className="brand-mark"><svg viewBox="0 0 36 36"><path d="M6 9h7v19H6zM15 5h7v23h-7zM24 11h7v17h-7z"/></svg></span>}
 
-function NetworkPanel({data,loading,error,checkedAt}:{data:NetworkIntel|null;loading:boolean;error:string;checkedAt:string|null}){
- const time=checkedAt?new Date(checkedAt).toLocaleTimeString():null;
- const stale=!!data&&!!error;
- return <section className="network-intel"><div className="intel-head"><div><span className="eyebrow"><i/> ELYSIUM PRECOMPILE READS</span><h2>Elysium Network Intelligence</h2><p>Live values read directly from ArbGasInfo and ArbSys. Refreshes every 30 seconds.</p></div><span className={"intel-status "+(stale?"stale":data?"live":loading?"checking":"offline")}>{stale?"● STALE DATA":data?"● VERIFIED":loading?"◌ CHECKING":"● UNAVAILABLE"}</span></div>{data?<><div className="intel-grid"><div><small>ARB L2 BLOCK</small><b>{Number(data.arbBlockNumber).toLocaleString()}</b></div><div><small>L2 GAS PRICE</small><b>{data.gas.totalGasHype} <em>HYPE / gas</em></b></div><div><small>L1 CALLDATA PRICE</small><b>{data.gas.l1CalldataHypePerByte} <em>HYPE / byte</em></b></div><div><small>CONGESTION COMPONENT</small><b>{data.gas.congestionActive?data.gas.congestionHype+" HYPE":"No surcharge"}</b></div></div><div className="intel-foot"><span>{data.gas.congestionActive?"Congestion component is present":"No congestion surcharge reported"}{stale?" · Refresh failed, showing last successful read":""}</span><span>Updated {time}</span></div></>:<div className="intel-message">{loading?"Checking Elysium chain ID and both precompiles…":error||"Live precompile data is currently unavailable."} {error&&" Composite inspection remains available."}</div>}</section>
+type Asset = {
+  address: string;
+  symbol: string | null;
+  decimals: number | null;
+  balanceRaw: string | null;
+  balanceFormatted: string | null;
+  rewardEnabled: boolean;
+  index: number;
+  perShareRaw: string | null;
+  perShareFormatted: string | null;
+};
+type Simulation = {
+  aggregate: { status: "passed" | "failed" | "skipped"; reason?: string };
+  legs: Array<{
+    index: number;
+    assetAddress: string;
+    status: "passed" | "failed";
+    reason?: string;
+  }>;
+  gasUnits: string | null;
+  simulatedAt: string;
+  note: string;
+};
+type Inspection = {
+  address: string;
+  network: string;
+  chainId: number;
+  name: string;
+  symbol: string;
+  decimals: number;
+  totalSupply: string;
+  totalSupplyFormatted: string;
+  claimMask: string;
+  claimMaskHex: string;
+  rewardLegCount: number;
+  maskHasExtraBits: boolean;
+  factoryVerified: boolean | null;
+  assets: Asset[];
+  inspectedAt: string;
+  simulation?: Simulation;
+  verification: string;
+};
+type CatalogueEntry = {
+  address: string;
+  name: string;
+  symbol: string;
+  assetCount: number;
+  claimMask: string;
+  rewardLegCount: number;
+  rewardSymbols: string[];
+  totalSupply: string;
+  totalSupplyFormatted: string;
+  holders: number | null;
+  heldUsd: number | null;
+  valuePerShareUsd: number | null;
+  strandedCount: number;
+};
+type Catalogue = {
+  checkedAt: string;
+  blockNumber: string;
+  total: number;
+  rewardEnabled: number;
+  composites: CatalogueEntry[];
+  note: string;
+};
+type HarvestRecord = { blockNumber: string; mask: string; transactionHash: string };
+type History = {
+  records: HarvestRecord[];
+  fromBlock: string;
+  toBlock: string;
+  checkedAt: string;
+};
+type NetworkIntel = {
+  status: "verified";
+  network: string;
+  chainId: number;
+  arbBlockNumber: string;
+  checkedAt: string;
+  gas: {
+    totalGasWei: string;
+    l1CalldataHypePerByte: string;
+    baseGasHype: string;
+    congestionHype: string;
+    totalGasHype: string;
+    congestionActive: boolean;
+  };
+};
+type BalanceDelta = { symbol: string; deltaFormatted: string };
+
+const short = (value: string) =>
+  value ? value.slice(0, 6) + "…" + value.slice(-4) : "";
+
+function trimAmount(value: string | null, digits = 6) {
+  if (value === null) return "Unavailable";
+  const [whole, fraction = ""] = value.split(".");
+  const trimmed = fraction.slice(0, digits).replace(/0+$/, "");
+  return trimmed ? `${whole}.${trimmed}` : whole;
 }
 
-export default function Home(){
- const [welcome,setWelcome]=useState(true),[tab,setTab]=useState<"rewards"|"inspect">("rewards");
- const [samples,setSamples]=useState<Sample[]>(SAMPLES.map(s=>({...s}))),[checking,setChecking]=useState(false);
- const [value,setValue]=useState("https://composites.montramarkets.xyz/c/"+BEDROCK);
- const [data,setData]=useState<Inspection|null>(null),[loading,setLoading]=useState(false),[simulating,setSimulating]=useState(false),[error,setError]=useState("");
- const [networkIntel,setNetworkIntel]=useState<NetworkIntel|null>(null),[networkError,setNetworkError]=useState(""),[networkLoading,setNetworkLoading]=useState(true),[networkCheckedAt,setNetworkCheckedAt]=useState<string|null>(null);
- const [walletAddress,setWalletAddress]=useState<Address|null>(null),[walletBusy,setWalletBusy]=useState(false),[txBusy,setTxBusy]=useState(false),[txHash,setTxHash]=useState(""),[txStatus,setTxStatus]=useState("");
- useEffect(()=>{let alive=true;let timer:ReturnType<typeof setInterval>;const load=async()=>{try{const r=await fetch("/api/network-intelligence",{cache:"no-store"});const j=await r.json();if(!r.ok||j.status!=="verified")throw new Error(j.error||"Precompile data unavailable");if(alive){setNetworkIntel(j);setNetworkError("");setNetworkCheckedAt(j.checkedAt)}}catch(e){if(alive)setNetworkError(e instanceof Error?e.message:"Network intelligence unavailable")}finally{if(alive)setNetworkLoading(false)}};void load();timer=setInterval(load,30000);return()=>{alive=false;clearInterval(timer)}},[]);
- useEffect(()=>{if(welcome||tab!=="rewards"||samples.some(s=>s.data||s.error))return;let alive=true;setChecking(true);
- Promise.all(SAMPLES.map(async s=>{try{return {...s,data:await readComposite(s.address)}}catch(e){return {...s,error:e instanceof Error?e.message:"Read failed"}}})).then(x=>{if(alive)setSamples(x)}).finally(()=>{if(alive)setChecking(false)});
- return()=>{alive=false};
- },[welcome,tab,samples]);
- async function inspect(input:string,action:"inspect"|"simulate"="inspect",address?:string){
-  if(action==="inspect"){setLoading(true);setData(null);setValue(input)}else setSimulating(true);setError("");
-  try{const result=await readComposite(input,action,address);setData(result);setTab("inspect")}
-  catch(e){setError(e instanceof Error?e.message:"Inspection failed")}finally{setLoading(false);setSimulating(false)}
- }
- async function connectWallet(){
-  if(!window.ethereum){setTxStatus("No EVM wallet detected. Install or open MetaMask, Rabby, or another injected wallet.");return}
-  setWalletBusy(true);setTxStatus("");
-  try{const provider=window.ethereum;const accounts=await provider.request({method:"eth_requestAccounts"}) as string[];if(!accounts?.[0])throw new Error("Wallet returned no account.");const wallet=createWalletClient({chain:ELYSIUM,transport:custom(provider)});let chainId=await wallet.getChainId();if(chainId!==99901){try{await provider.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x1869d"}]})}catch(switchError){const code=(switchError as {code?:number})?.code;if(code!==4902)throw switchError;await provider.request({method:"wallet_addEthereumChain",params:[{chainId:"0x1869d",chainName:"Elysium",nativeCurrency:{name:"HYPE",symbol:"HYPE",decimals:18},rpcUrls:["https://rpc.elysium.kinetiq.xyz"],blockExplorerUrls:["https://explorer.elysium.xyz"]}]})}chainId=await wallet.getChainId()}if(chainId!==99901)throw new Error("Please switch your wallet to Elysium (99901).");setWalletAddress(accounts[0] as Address);setTxStatus("Wallet connected on Elysium. Harvests require a separate confirmation in your wallet.");
-  }catch(e){setTxStatus(e instanceof Error?e.message:"Wallet connection failed.")}finally{setWalletBusy(false)}
- }
- async function executeHarvest(){
-  if(!data||!walletAddress||!window.ethereum)return;setTxBusy(true);setTxHash("");setTxStatus("");
-  try{const provider=window.ethereum;const wallet=createWalletClient({account:walletAddress,chain:ELYSIUM,transport:custom(provider)});const publicClient=createPublicClient({chain:ELYSIUM,transport:http("https://rpc.elysium.kinetiq.xyz")});const chainId=await wallet.getChainId();if(chainId!==99901)throw new Error("Wallet is no longer on Elysium.");const currentMask=await publicClient.readContract({address:data.address as Address,abi:COMPOSITE_ABI,functionName:"claimMask"});if(currentMask===0n)throw new Error("This Composite currently has no reward-enabled harvest legs.");if(currentMask.toString()!==data.claimMask)throw new Error("The Composite claim mask changed since inspection. Inspect it again before harvesting.");const {request}=await publicClient.simulateContract({account:walletAddress,address:data.address as Address,abi:COMPOSITE_ABI,functionName:"harvest",args:[currentMask]});setTxStatus("Simulation passed. Confirm the harvest transaction in your wallet.");const hash=await wallet.writeContract(request);setTxHash(hash);setTxStatus("Transaction submitted. Waiting for Elysium confirmation…");const receipt=await publicClient.waitForTransactionReceipt({hash,confirmations:1,timeout:120_000});setTxStatus(receipt.status==="success"?"Harvest transaction confirmed successfully.":"Transaction was mined but reverted.");
-  }catch(e){setTxStatus(e instanceof Error?e.message:"Harvest transaction failed or was rejected.")}finally{setTxBusy(false)}
- }
- useEffect(()=>{if(!window.ethereum)return;const handleAccounts=(accounts:unknown)=>setWalletAddress(Array.isArray(accounts)&&accounts[0]?accounts[0] as Address:null);window.ethereum.on?.("accountsChanged",handleAccounts);return()=>window.ethereum?.removeListener?.("accountsChanged",handleAccounts)},[]);
- function submit(e:FormEvent){e.preventDefault();void inspect(value)}
- const rewardSamples=samples.filter(s=>(s.data?.rewardLegCount||0)>0);
- const passed=data?.simulation?.legs.filter(x=>x.status==="passed").length||0,failed=data?.simulation?.legs.filter(x=>x.status==="failed").length||0;
- if(welcome)return <main className="welcome">
-  <nav className="nav shell"><a className="brand" href="#"><Brand/>harvestmate</a><a className="external" href="https://composites.montramarkets.xyz/" target="_blank" rel="noreferrer">Montra Composites ↗</a></nav>
-  <section className="welcome-hero shell"><div className="welcome-copy"><span className="eyebrow"><i/> BUILT FOR MONTRA COMPOSITES</span><h1>See what your<br/><em>Composite can earn.</em></h1><p>Find Composites with reward-enabled tokens. Check their onchain settings and test the harvest path before any transaction is sent.</p><button className="primary" onClick={()=>setWelcome(false)}>Open HarvestMate <b>→</b></button><div className="welcome-points"><span><b>01</b> Find reward-enabled Composites</span><span><b>02</b> Inspect reward tokens</span><span><b>03</b> Test harvest safely</span></div></div>
-  <div className="hero-art"><div className="orbit o1"/><div className="orbit o2"/><article className="preview"><div className="preview-top"><span>REWARD WATCHLIST</span><b>LIVE EXAMPLE</b></div><div className="preview-name"><span>B</span><div><strong>Bedrock</strong><small>COMPOSITE · ELYSIUM</small></div></div><div className="preview-token"><b>MONTRA</b><span>Reward enabled</span><i>ON</i></div><div className="preview-foot"><span>CLAIM MASK</span><b>0x01</b></div></article><span className="chip chip-a">Elysium · 99901</span><span className="chip chip-b">No wallet needed</span></div></section>
-  <div className="welcome-foot"><div className="shell"><b>READ-ONLY BY DESIGN</b><span>Connect a wallet to simulate and submit a harvest. Every transaction requires your approval.</span></div></div>
- </main>;
- return <main className="app">
-  <nav className="nav shell app-nav"><a className="brand" href="#" onClick={e=>{e.preventDefault();setWelcome(true)}}><Brand/>harvestmate</a><div className="tabs"><button className={tab==="rewards"?"selected":""} onClick={()=>{setTab("rewards");setError("")}}>Rewards <small>{rewardSamples.length||2}</small></button><button className={tab==="inspect"?"selected":""} onClick={()=>{setTab("inspect");setError("")}}>Inspector</button></div><div className="nav-right"><span className="network"><i/> ELYSIUM · 99901</span><button className="outline" onClick={()=>void connectWallet()} disabled={walletBusy}>{walletBusy?"Connecting…":walletAddress?walletAddress.slice(0,6)+"…"+walletAddress.slice(-4):"Connect wallet"}</button><a className="external" href="https://composites.montramarkets.xyz/" target="_blank" rel="noreferrer">Montra ↗</a></div></nav>
-  {tab==="rewards"?<section className="dashboard shell">
-   <NetworkPanel data={networkIntel} loading={networkLoading} error={networkError} checkedAt={networkCheckedAt}/>
-   <div className="dash-head"><div><span className="eyebrow"><i/> COMPOSITE DISCOVERY</span><h1>Rewards watchlist<span>.</span></h1><p>Composites with reward collection enabled in their onchain configuration.</p></div><a className="outline" href="https://composites.montramarkets.xyz/" target="_blank" rel="noreferrer">Explore all Composites ↗</a></div>
-   <div className="list-meta"><div><b>{rewardSamples.length}</b> verified demo Composites</div><span>{checking?<><i className="spinner"/> Checking Elysium…</>:"ONCHAIN CHECK"}</span></div>
-   {error&&<div className="error">{error}</div>}
-   <div className="sample-list">{samples.map(s=>{const d=s.data;if(!d||d.rewardLegCount===0)return null;const legs=d.assets.filter(a=>a.rewardEnabled);return <article className="sample" key={s.address}><div className={"sample-icon "+s.tone}>{s.symbol}</div><div className="sample-info"><div className="sample-title"><h2>{d?.name||s.name}</h2><span className={d?"verified":s.error?"failed":"pending"}>{d?"● ONCHAIN VERIFIED":s.error?"CHECK FAILED":"CHECKING"}</span></div><p>{legs.length?legs.map(a=>a.symbol||short(a.address)).join(" · ")+" reward-enabled":s.assets+" reward-enabled"}</p><div className="address">{short(s.address)} <button onClick={()=>void navigator.clipboard.writeText(s.address)}>Copy address</button></div></div><div className="sample-actions"><b>{d?String(d.rewardLegCount).padStart(2,"0"):"—"}<small>REWARD LEGS</small></b><button disabled={!d} onClick={()=>{setValue("https://composites.montramarkets.xyz/c/"+s.address);setData(d||null);setTab("inspect")}}>Inspect →</button><a href={"https://composites.montramarkets.xyz/c/"+s.address} target="_blank" rel="noreferrer">View on Montra ↗</a></div></article>})}</div>
-   <section className="next-checks"><div className="next-head"><b>MORE COMPOSITES TO CHECK</b><span>ADDRESS NEEDED TO VERIFY</span></div><div className="next-grid">{["L1","Megacap","Compute","Agent Reserve"].map(name=><article key={name}><div><b>{name}</b><small>Reward flags not checked yet</small></div><a href="https://composites.montramarkets.xyz/" target="_blank" rel="noreferrer">Find on Montra ↗</a></article>)}</div><p>These are additional examples from the Montra Explore catalogue you mentioned. Open one on Montra, then paste its contract link into Inspector. HarvestMate will check its reward flags before treating it as eligible.</p></section>
-   {!checking&&samples.every(s=>s.error)?<div className="empty"><b>Could not read the demo contracts.</b><p>Try refreshing, or inspect a Composite manually.</p></div>:null}
-   <div className="list-note"><b>About this list</b><p>These are verified demo examples, not a complete index of every Composite on Montra. Use Explore all Composites to browse the full catalogue. HarvestMate reads each sample directly from Elysium and lists it only when at least one reward flag is enabled.</p></div>
-  </section>:<section className="inspector shell">
-   <NetworkPanel data={networkIntel} loading={networkLoading} error={networkError} checkedAt={networkCheckedAt}/>
-   <div className="inspect-heading"><span className="eyebrow"><i/> LIVE COMPOSITE INSPECTOR</span><h1>Inspect a Composite<span>.</span></h1><p>Read its recipe, verify reward settings, simulate the call, and submit a harvest with your wallet.</p></div>
-   <form className="inspect-form" onSubmit={submit}><label htmlFor="composite">COMPOSITE LINK OR CONTRACT ADDRESS</label><div className="input-row"><input id="composite" value={value} onChange={e=>setValue(e.target.value)} spellCheck={false} placeholder="Paste a Composite link or 0x address"/><button className="primary" disabled={loading||!value.trim()}>{loading?"Inspecting…":"Inspect →"}</button></div><div className="form-foot"><button type="button" onClick={()=>setValue("https://composites.montramarkets.xyz/c/"+BEDROCK)}>Use Bedrock demo</button><span>Live Elysium reads · Wallet optional</span></div></form>
-   {error&&<div className="error"><b>Inspection failed</b><p>{error}</p></div>}
-   {data?<div className="result"><div className="result-head"><div><span className="result-avatar">{data.symbol.slice(0,1)}</span><div><h2>{data.name}</h2><small>{data.symbol} · {short(data.address)}</small></div></div><a href={"https://composites.montramarkets.xyz/c/"+data.address} target="_blank" rel="noreferrer">Open on Montra ↗</a></div>
-    <div className="metrics"><div><small>UNDERLYING ASSETS</small><b>{data.assets.length}</b></div><div><small>REWARD-ENABLED TOKENS</small><b>{data.rewardLegCount}</b></div><div><small>CLAIM MASK</small><b>{data.claimMask}</b></div></div>
-    <div className="asset-panel"><div className="panel-head"><div><span className="eyebrow">THE RECIPE</span><h3>Tokens held by this Composite</h3></div><span>{data.assets.length} ASSETS</span></div>{data.assets.map(a=><div className="asset" key={a.address}><div><small>{String(a.index+1).padStart(2,"0")}</small><b>{a.symbol||short(a.address)}</b><code>{short(a.address)}</code></div><div><b>{a.balanceFormatted??"Unavailable"}</b><small>Token balance, not pending rewards</small></div><span className={a.rewardEnabled?"flag-on":"flag-off"}>{a.rewardEnabled?"REWARD ENABLED":"NOT ENABLED"}</span></div>)}<p>A reward-enabled flag means the Composite is configured to collect this token's holder rewards. It does not mean rewards are currently waiting to be collected.</p></div>
-    <div className="preflight"><div><span className="eyebrow">TRANSACTION PREFLIGHT</span><h3>Test the harvest path.</h3><p>Simulate each enabled reward leg and the full harvest call before you decide whether to submit.</p><button className="primary" disabled={simulating||data.rewardLegCount===0} onClick={()=>void inspect(value,"simulate",data.address)}>{simulating?"Checking…":"Simulate harvest →"}</button></div><div className="preflight-box">{data.simulation?<><b className={data.simulation.aggregate.status}>{data.simulation.aggregate.status==="passed"?"Full harvest simulation passed":data.simulation.aggregate.status==="failed"?"Full harvest simulation reverted":"Simulation skipped"}</b><p>{data.simulation.note}</p>{data.simulation.legs.map(l=><div className="leg" key={l.index}><span>{data.assets.find(a=>a.index===l.index)?.symbol||short(l.assetAddress)}</span><b className={l.status}>{l.status==="passed"?"Preflight passed":"Preflight reverted"}</b></div>)}{failed>0&&passed>0?<p>Some individual legs passed while others reverted. No harvest was executed.</p>:null}</>:<div className="waiting">Run the check to inspect whether the harvest call currently simulates.</div>}</div></div>
-    <section className="live-harvest"><div className="live-harvest-head"><div><span className="eyebrow">LIVE HARVEST</span><h3>Submit harvest on Elysium</h3><p>Connect your wallet, review the claim mask, then approve the transaction in your wallet.</p></div><span className="live-chain">CHAIN 99901</span></div><div className="live-harvest-details"><div><small>CONTRACT</small><b>{short(data.address)}</b></div><div><small>HARVEST MASK</small><b>{data.claimMask}</b></div><div><small>REWARD LEGS</small><b>{data.rewardLegCount}</b></div></div><div className="live-actions">{!walletAddress?<button className="primary" onClick={()=>void connectWallet()} disabled={walletBusy}>{walletBusy?"Connecting…":"Connect wallet →"}</button>:<><span className="connected-wallet">Connected: {short(walletAddress)}</span><button className="primary" onClick={()=>void executeHarvest()} disabled={txBusy||data.rewardLegCount===0||!data.simulation||data.simulation.aggregate.status!=="passed"}>{txBusy?"Waiting…":"Review & harvest →"}</button></>}</div>{txStatus&&<p className="tx-status">{txStatus}</p>}{txHash&&<p className="tx-status">Transaction: <a href={"https://explorer.elysium.xyz/tx/"+txHash} target="_blank" rel="noreferrer">{short(txHash)} · View on explorer ↗</a></p>}<p className="live-warning">This sends <code>harvest({data.claimMask})</code> to the Composite. It may spend HYPE gas. The Composite's harvest logic determines where collected rewards go. Only proceed if you understand and accept the transaction shown in your wallet.</p></section>
-    <div className="safety"><b>✓ No transaction is sent until you approve it in your wallet.</b><span>Simulation is a preflight check, not proof that rewards are owed or a guarantee of success.</span></div>
-   </div>:<div className="empty"><b>No Composite inspected yet.</b><p>Paste a link above or select one from the Rewards watchlist.</p><button onClick={()=>setTab("rewards")}>Back to Rewards</button></div>}
-  </section>}
-  <footer className="footer shell"><a className="brand" href="#" onClick={e=>{e.preventDefault();setWelcome(true)}}><Brand/>harvestmate</a><div><a href="https://composites.montramarkets.xyz/" target="_blank" rel="noreferrer">Montra Composites ↗</a><a href="https://montralaunch.com/docs/composites" target="_blank" rel="noreferrer">Docs ↗</a><a href="https://github.com/fawazfff/HarvestMate" target="_blank" rel="noreferrer">GitHub ↗</a></div><small>Live harvest tools for Montra Composites · Elysium</small></footer>
- </main>
+async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, init);
+  const json = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(json.error || "Request failed. Try again.");
+  }
+  return json as T;
+}
+
+function readComposite(
+  value: string,
+  action: "inspect" | "simulate" | "history" = "inspect",
+  address?: string
+) {
+  return fetchJson<Inspection>("/api/inspect", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ value, address, action })
+  });
+}
+
+function Brand() {
+  return (
+    <span className="brand-mark">
+      <svg viewBox="0 0 36 36">
+        <path d="M6 9h7v19H6zM15 5h7v23h-7zM24 11h7v17h-7z" />
+      </svg>
+    </span>
+  );
+}
+
+function NetworkPanel({
+  data,
+  loading,
+  error,
+  checkedAt
+}: {
+  data: NetworkIntel | null;
+  loading: boolean;
+  error: string;
+  checkedAt: string | null;
+}) {
+  const time = checkedAt ? new Date(checkedAt).toLocaleTimeString() : null;
+  const stale = Boolean(data && error);
+  return (
+    <section className="network-intel">
+      <div className="intel-head">
+        <div>
+          <span className="eyebrow">
+            <i /> ELYSIUM PRECOMPILE READS
+          </span>
+          <h2>Elysium Network Intelligence</h2>
+          <p>
+            Live values read directly from ArbGasInfo and ArbSys. Refreshes every 30
+            seconds, and prices the harvest gas estimate in the inspector.
+          </p>
+        </div>
+        <span
+          className={
+            "intel-status " +
+            (stale ? "stale" : data ? "live" : loading ? "checking" : "offline")
+          }
+        >
+          {stale
+            ? "● STALE DATA"
+            : data
+              ? "● VERIFIED"
+              : loading
+                ? "◌ CHECKING"
+                : "● UNAVAILABLE"}
+        </span>
+      </div>
+      {data ? (
+        <>
+          <div className="intel-grid">
+            <div>
+              <small>ARB L2 BLOCK</small>
+              <b>{Number(data.arbBlockNumber).toLocaleString()}</b>
+            </div>
+            <div>
+              <small>L2 GAS PRICE</small>
+              <b>
+                {data.gas.totalGasHype} <em>HYPE / gas</em>
+              </b>
+            </div>
+            <div>
+              <small>L1 CALLDATA PRICE</small>
+              <b>
+                {data.gas.l1CalldataHypePerByte} <em>HYPE / byte</em>
+              </b>
+            </div>
+            <div>
+              <small>CONGESTION COMPONENT</small>
+              <b>
+                {data.gas.congestionActive
+                  ? data.gas.congestionHype + " HYPE"
+                  : "No surcharge"}
+              </b>
+            </div>
+          </div>
+          <div className="intel-foot">
+            <span>
+              {data.gas.congestionActive
+                ? "Congestion component is present"
+                : "No congestion surcharge reported"}
+              {stale ? " · Refresh failed, showing last successful read" : ""}
+            </span>
+            <span>Updated {time}</span>
+          </div>
+        </>
+      ) : (
+        <div className="intel-message">
+          {loading
+            ? "Checking Elysium chain ID and both precompiles…"
+            : error || "Live precompile data is currently unavailable."}
+          {error && " Composite inspection remains available."}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export default function Home() {
+  const [welcome, setWelcome] = useState(true);
+  const [tab, setTab] = useState<"rewards" | "inspect">("rewards");
+  const [catalogue, setCatalogue] = useState<Catalogue | null>(null);
+  const [catalogueError, setCatalogueError] = useState("");
+  const [catalogueLoading, setCatalogueLoading] = useState(false);
+  const [search, setSearch] = useState("");
+  const [rewardOnly, setRewardOnly] = useState(true);
+  const [watchlist, setWatchlist] = useState<string[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const saved = JSON.parse(localStorage.getItem(WATCHLIST_KEY) || "[]");
+      return Array.isArray(saved)
+        ? saved.filter((x): x is string => typeof x === "string")
+        : [];
+    } catch {
+      return [];
+    }
+  });
+  const [value, setValue] = useState(
+    "https://composites.montramarkets.xyz/c/" + BEDROCK
+  );
+  const [data, setData] = useState<Inspection | null>(null);
+  const [history, setHistory] = useState<History | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [simulating, setSimulating] = useState(false);
+  const [error, setError] = useState("");
+  const [copied, setCopied] = useState("");
+  const [networkIntel, setNetworkIntel] = useState<NetworkIntel | null>(null);
+  const [networkError, setNetworkError] = useState("");
+  const [networkLoading, setNetworkLoading] = useState(true);
+  const [networkCheckedAt, setNetworkCheckedAt] = useState<string | null>(null);
+  const [walletAddress, setWalletAddress] = useState<Address | null>(null);
+  const [walletBusy, setWalletBusy] = useState(false);
+  const [txBusy, setTxBusy] = useState(false);
+  const [txHash, setTxHash] = useState("");
+  const [txStatus, setTxStatus] = useState("");
+  const [deltas, setDeltas] = useState<BalanceDelta[]>([]);
+
+  const loadCatalogue = useCallback(async () => {
+    setCatalogueLoading(true);
+    try {
+      const result = await fetchJson<Catalogue>("/api/catalogue", {
+        cache: "no-store"
+      });
+      setCatalogue(result);
+      setCatalogueError("");
+    } catch (e) {
+      setCatalogueError(
+        e instanceof Error ? e.message : "Could not load the catalogue."
+      );
+    } finally {
+      setCatalogueLoading(false);
+    }
+  }, []);
+
+  const inspect = useCallback(
+    async (input: string, action: "inspect" | "simulate" = "inspect", address?: string) => {
+      if (action === "inspect") {
+        setLoading(true);
+        setData(null);
+        setHistory(null);
+        setTxHash("");
+        setTxStatus("");
+        setDeltas([]);
+        setValue(input);
+      } else {
+        setSimulating(true);
+      }
+      setError("");
+      try {
+        const result = await readComposite(input, action, address);
+        setData(result);
+        setTab("inspect");
+        setWelcome(false);
+        const url = new URL(window.location.href);
+        url.searchParams.set("c", result.address);
+        window.history.replaceState(null, "", url.toString());
+        if (action === "inspect") {
+          setHistoryLoading(true);
+          fetchJson<History>("/api/inspect", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ address: result.address, action: "history" })
+          })
+            .then(setHistory)
+            .catch(() => setHistory(null))
+            .finally(() => setHistoryLoading(false));
+        }
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Inspection failed");
+      } finally {
+        setLoading(false);
+        setSimulating(false);
+      }
+    },
+    []
+  );
+
+  // Deep link: ?c=<address> opens straight into the inspector.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const linked = params.get("c");
+    if (linked && /^0x[a-fA-F0-9]{40}$/.test(linked)) {
+      // Deep links are external input; loading the linked Composite on
+      // mount is exactly the synchronisation this effect exists for.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      void inspect(linked);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const ensureCatalogue = useCallback(() => {
+    if (!catalogue && !catalogueLoading) void loadCatalogue();
+  }, [catalogue, catalogueLoading, loadCatalogue]);
+
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      try {
+        const result = await fetchJson<NetworkIntel>("/api/network-intelligence", {
+          cache: "no-store"
+        });
+        if (result.status !== "verified") throw new Error("Precompile data unavailable");
+        if (alive) {
+          setNetworkIntel(result);
+          setNetworkError("");
+          setNetworkCheckedAt(result.checkedAt);
+        }
+      } catch (e) {
+        if (alive) {
+          setNetworkError(
+            e instanceof Error ? e.message : "Network intelligence unavailable"
+          );
+        }
+      } finally {
+        if (alive) setNetworkLoading(false);
+      }
+    };
+    void load();
+    const timer = setInterval(load, 30000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!window.ethereum) return;
+    const handleAccounts = (accounts: unknown) =>
+      setWalletAddress(
+        Array.isArray(accounts) && accounts[0] ? (accounts[0] as Address) : null
+      );
+    const handleChain = (chainId: unknown) => {
+      if (chainId !== "0x1869d") {
+        setTxStatus("Wallet left Elysium (99901). Switch back before harvesting.");
+      }
+    };
+    window.ethereum.on?.("accountsChanged", handleAccounts);
+    window.ethereum.on?.("chainChanged", handleChain);
+    return () => {
+      window.ethereum?.removeListener?.("accountsChanged", handleAccounts);
+      window.ethereum?.removeListener?.("chainChanged", handleChain);
+    };
+  }, []);
+
+  function toggleWatch(address: string) {
+    setWatchlist((current) => {
+      const next = current.includes(address)
+        ? current.filter((item) => item !== address)
+        : [...current, address];
+      try {
+        localStorage.setItem(WATCHLIST_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage failures.
+      }
+      return next;
+    });
+  }
+
+  async function copyText(text: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(label);
+      setTimeout(() => setCopied(""), 2000);
+    } catch {
+      setCopied("");
+    }
+  }
+
+  async function connectWallet() {
+    if (!window.ethereum) {
+      setTxStatus(
+        "No EVM wallet detected. Install or open MetaMask, Rabby, or another injected wallet."
+      );
+      return;
+    }
+    setWalletBusy(true);
+    setTxStatus("");
+    try {
+      const provider = window.ethereum;
+      const accounts = (await provider.request({
+        method: "eth_requestAccounts"
+      })) as string[];
+      if (!accounts?.[0]) throw new Error("Wallet returned no account.");
+      const wallet = createWalletClient({ chain: ELYSIUM, transport: custom(provider) });
+      let chainId = await wallet.getChainId();
+      if (chainId !== 99901) {
+        try {
+          await provider.request({
+            method: "wallet_switchEthereumChain",
+            params: [{ chainId: "0x1869d" }]
+          });
+        } catch (switchError) {
+          const code = (switchError as { code?: number })?.code;
+          if (code !== 4902) throw switchError;
+          await provider.request({
+            method: "wallet_addEthereumChain",
+            params: [
+              {
+                chainId: "0x1869d",
+                chainName: "Elysium",
+                nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 },
+                rpcUrls: ["https://rpc.elysium.kinetiq.xyz"],
+                blockExplorerUrls: ["https://explorer.elysium.xyz"]
+              }
+            ]
+          });
+        }
+        chainId = await wallet.getChainId();
+      }
+      if (chainId !== 99901) throw new Error("Please switch your wallet to Elysium (99901).");
+      setWalletAddress(accounts[0] as Address);
+      setTxStatus(
+        "Wallet connected on Elysium. Harvests require a separate confirmation in your wallet."
+      );
+    } catch (e) {
+      setTxStatus(e instanceof Error ? e.message : "Wallet connection failed.");
+    } finally {
+      setWalletBusy(false);
+    }
+  }
+
+  async function executeHarvest() {
+    if (!data || !walletAddress || !window.ethereum) return;
+    setTxBusy(true);
+    setTxHash("");
+    setTxStatus("");
+    setDeltas([]);
+    const balancesBefore = new Map(
+      data.assets.map((asset) => [asset.address.toLowerCase(), asset])
+    );
+    try {
+      const provider = window.ethereum;
+      const wallet = createWalletClient({
+        account: walletAddress,
+        chain: ELYSIUM,
+        transport: custom(provider)
+      });
+      const publicClient = createPublicClient({
+        chain: ELYSIUM,
+        transport: http(ELYSIUM.rpcUrls.default.http[0])
+      });
+      const chainId = await wallet.getChainId();
+      if (chainId !== 99901) throw new Error("Wallet is no longer on Elysium.");
+      const currentMask = await publicClient.readContract({
+        address: data.address as Address,
+        abi: COMPOSITE_ABI,
+        functionName: "claimMask"
+      });
+      if (currentMask === 0n) {
+        throw new Error("This Composite currently has no reward-enabled harvest legs.");
+      }
+      if (currentMask.toString() !== data.claimMask) {
+        throw new Error(
+          "The Composite claim mask changed since inspection. Inspect it again before harvesting."
+        );
+      }
+      const { request } = await publicClient.simulateContract({
+        account: walletAddress,
+        address: data.address as Address,
+        abi: COMPOSITE_ABI,
+        functionName: "harvest",
+        args: [currentMask]
+      });
+      setTxStatus("Simulation passed. Confirm the harvest transaction in your wallet.");
+      const hash = await wallet.writeContract(request);
+      setTxHash(hash);
+      setTxStatus("Transaction submitted. Waiting for Elysium confirmation…");
+      const receipt = await publicClient.waitForTransactionReceipt({
+        hash,
+        confirmations: 1,
+        timeout: 120_000
+      });
+      if (receipt.status !== "success") {
+        setTxStatus("Transaction was mined but reverted.");
+        return;
+      }
+      setTxStatus("Harvest transaction confirmed successfully.");
+      // Re-read the Composite and show what actually changed.
+      try {
+        const after = await readComposite(data.address);
+        const changes: BalanceDelta[] = [];
+        for (const asset of after.assets) {
+          const before = balancesBefore.get(asset.address.toLowerCase());
+          if (
+            before?.balanceRaw != null &&
+            asset.balanceRaw != null &&
+            asset.decimals !== null
+          ) {
+            const delta = BigInt(asset.balanceRaw) - BigInt(before.balanceRaw);
+            if (delta !== 0n) {
+              changes.push({
+                symbol: asset.symbol || short(asset.address),
+                deltaFormatted:
+                  (delta > 0n ? "+" : "") + formatUnits(delta, asset.decimals)
+              });
+            }
+          }
+        }
+        setDeltas(changes);
+        setData((current) =>
+          current ? { ...after, simulation: current.simulation } : after
+        );
+      } catch {
+        // The transaction is confirmed either way; deltas are a bonus.
+      }
+    } catch (e) {
+      setTxStatus(
+        e instanceof Error ? e.message : "Harvest transaction failed or was rejected."
+      );
+    } finally {
+      setTxBusy(false);
+    }
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    void inspect(value);
+  }
+
+  const visibleCatalogue = useMemo(() => {
+    if (!catalogue) return [];
+    const query = search.trim().toLowerCase();
+    return catalogue.composites.filter((entry) => {
+      if (rewardOnly && entry.rewardLegCount === 0 && !watchlist.includes(entry.address)) {
+        return false;
+      }
+      if (!query) return true;
+      return (
+        entry.name.toLowerCase().includes(query) ||
+        entry.symbol.toLowerCase().includes(query) ||
+        entry.address.toLowerCase().includes(query) ||
+        entry.rewardSymbols.some((symbol) => symbol.toLowerCase().includes(query))
+      );
+    });
+  }, [catalogue, search, rewardOnly, watchlist]);
+
+  const passed =
+    data?.simulation?.legs.filter((leg) => leg.status === "passed").length || 0;
+  const failed =
+    data?.simulation?.legs.filter((leg) => leg.status === "failed").length || 0;
+  const gasEstimateHype =
+    data?.simulation?.gasUnits && networkIntel
+      ? trimAmount(
+          formatUnits(
+            BigInt(data.simulation.gasUnits) * BigInt(networkIntel.gas.totalGasWei),
+            18
+          ),
+          8
+        )
+      : null;
+
+  if (welcome) {
+    return (
+      <main className="welcome">
+        <nav className="nav shell">
+          <a className="brand" href="#">
+            <Brand />
+            harvestmate
+          </a>
+          <a
+            className="external"
+            href="https://composites.montramarkets.xyz/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Montra Composites ↗
+          </a>
+        </nav>
+        <section className="welcome-hero shell">
+          <div className="welcome-copy">
+            <span className="eyebrow">
+              <i /> BUILT FOR MONTRA COMPOSITES
+            </span>
+            <h1>
+              See what your
+              <br />
+              <em>Composite can earn.</em>
+            </h1>
+            <p>
+              Every Composite on Elysium, checked live: which tokens have reward
+              collection enabled, what one share holds, whether the harvest call
+              works, and a wallet-approved harvest when you are ready.
+            </p>
+            <button
+              className="primary welcome-cta"
+              onClick={() => {
+                setWelcome(false);
+                ensureCatalogue();
+              }}
+            >
+              Open HarvestMate <b>→</b>
+            </button>
+            <div className="welcome-points">
+              <span>
+                <b>01</b> Browse the full Composite catalogue
+              </span>
+              <span>
+                <b>02</b> Inspect reward tokens and per-share holdings
+              </span>
+              <span>
+                <b>03</b> Simulate, then harvest with your wallet
+              </span>
+            </div>
+          </div>
+          <div className="hero-art">
+            <div className="orbit o1" />
+            <div className="orbit o2" />
+            <article className="preview">
+              <div className="preview-top">
+                <span>REWARD WATCHLIST</span>
+                <b>LIVE EXAMPLE</b>
+              </div>
+              <div className="preview-name">
+                <span>B</span>
+                <div>
+                  <strong>Bedrock</strong>
+                  <small>COMPOSITE · ELYSIUM</small>
+                </div>
+              </div>
+              <div className="preview-token">
+                <b>MONTRA</b>
+                <span>Reward enabled</span>
+                <i>ON</i>
+              </div>
+              <div className="preview-foot">
+                <span>CLAIM MASK</span>
+                <b>0x01</b>
+              </div>
+            </article>
+            <span className="chip chip-a">Elysium · 99901</span>
+            <span className="chip chip-b">Factory-verified</span>
+          </div>
+        </section>
+        <div className="welcome-foot">
+          <div className="shell">
+            <b>READ FIRST, SIGN LAST</b>
+            <span>
+              Browsing, inspection and simulation need no wallet. A harvest is only
+              sent after you approve it in your wallet.
+            </span>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="app">
+      <nav className="nav shell app-nav">
+        <a
+          className="brand"
+          href="#"
+          onClick={(event) => {
+            event.preventDefault();
+            setWelcome(true);
+          }}
+        >
+          <Brand />
+          harvestmate
+        </a>
+        <div className="tabs" role="tablist">
+          <button
+            role="tab"
+            aria-selected={tab === "rewards"}
+            className={tab === "rewards" ? "selected" : ""}
+            onClick={() => {
+              setTab("rewards");
+              setError("");
+              ensureCatalogue();
+            }}
+          >
+            Catalogue{" "}
+            <small>{catalogue ? catalogue.rewardEnabled : "…"}</small>
+          </button>
+          <button
+            role="tab"
+            aria-selected={tab === "inspect"}
+            className={tab === "inspect" ? "selected" : ""}
+            onClick={() => {
+              setTab("inspect");
+              setError("");
+            }}
+          >
+            Inspector
+          </button>
+        </div>
+        <div className="nav-right">
+          <span className="network">
+            <i /> ELYSIUM · 99901
+          </span>
+          {walletAddress ? (
+            <button
+              className="outline"
+              onClick={() => {
+                setWalletAddress(null);
+                setTxStatus("Wallet disconnected from HarvestMate.");
+              }}
+              title="Disconnect from HarvestMate"
+            >
+              {short(walletAddress)} ✕
+            </button>
+          ) : (
+            <button
+              className="outline"
+              onClick={() => void connectWallet()}
+              disabled={walletBusy}
+            >
+              {walletBusy ? "Connecting…" : "Connect wallet"}
+            </button>
+          )}
+          <a
+            className="external"
+            href="https://composites.montramarkets.xyz/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Montra ↗
+          </a>
+        </div>
+      </nav>
+
+      {tab === "rewards" ? (
+        <section className="dashboard shell">
+          <NetworkPanel
+            data={networkIntel}
+            loading={networkLoading}
+            error={networkError}
+            checkedAt={networkCheckedAt}
+          />
+          <div className="dash-head">
+            <div>
+              <span className="eyebrow">
+                <i /> COMPOSITE DISCOVERY
+              </span>
+              <h1>
+                Rewards catalogue<span>.</span>
+              </h1>
+              <p>
+                Composites with reward collection enabled in their onchain
+                configuration, read live from Elysium.
+              </p>
+            </div>
+            <a
+              className="outline"
+              href="https://composites.montramarkets.xyz/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Explore on Montra ↗
+            </a>
+          </div>
+
+          <div className="catalogue-tools">
+            <input
+              aria-label="Search Composites"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search by name, symbol, reward token or address"
+            />
+            <label className="toggle">
+              <input
+                type="checkbox"
+                checked={rewardOnly}
+                onChange={(event) => setRewardOnly(event.target.checked)}
+              />
+              Reward-enabled only
+            </label>
+            <button
+              className="outline"
+              onClick={() => void loadCatalogue()}
+              disabled={catalogueLoading}
+            >
+              {catalogueLoading ? "Refreshing…" : "Refresh"}
+            </button>
+          </div>
+
+          <div className="list-meta">
+            <div>
+              <b>{catalogue ? visibleCatalogue.length : "—"}</b>
+              {catalogue
+                ? `of ${catalogue.total} Composites · ${catalogue.rewardEnabled} reward-enabled`
+                : "Composites"}
+            </div>
+            <span>
+              {catalogueLoading ? (
+                <>
+                  <i className="spinner" /> Checking Elysium…
+                </>
+              ) : catalogue ? (
+                `BLOCK ${Number(catalogue.blockNumber).toLocaleString()}`
+              ) : (
+                "ONCHAIN CHECK"
+              )}
+            </span>
+          </div>
+
+          {catalogueError && (
+            <div className="error">
+              <b>Catalogue failed to load</b>
+              <p>{catalogueError}</p>
+            </div>
+          )}
+          {error && <div className="error">{error}</div>}
+
+          {!catalogue && catalogueLoading ? (
+            <div className="loading-list" aria-label="Loading catalogue">
+              <div />
+              <div />
+              <div />
+            </div>
+          ) : (
+            <div className="sample-list">
+              {visibleCatalogue.map((entry) => (
+                <article className="sample" key={entry.address}>
+                  <div className={"sample-icon" + (entry.rewardLegCount > 1 ? " purple" : "")}>
+                    {(entry.symbol || entry.name || "?").slice(0, 1)}
+                  </div>
+                  <div className="sample-info">
+                    <div className="sample-title">
+                      <h2>{entry.name}</h2>
+                      <span className={entry.rewardLegCount > 0 ? "verified" : "pending"}>
+                        {entry.rewardLegCount > 0
+                          ? "● REWARD-ENABLED"
+                          : "○ NO REWARD LEGS"}
+                      </span>
+                      <button
+                        className="watch-button"
+                        aria-pressed={watchlist.includes(entry.address)}
+                        title={
+                          watchlist.includes(entry.address)
+                            ? "Remove from watchlist"
+                            : "Add to watchlist"
+                        }
+                        onClick={() => toggleWatch(entry.address)}
+                      >
+                        {watchlist.includes(entry.address) ? "★ Watching" : "☆ Watch"}
+                      </button>
+                    </div>
+                    <p>
+                      {entry.rewardLegCount > 0
+                        ? entry.rewardSymbols.join(" · ") + " reward-enabled"
+                        : "No tokens marked for reward collection"}
+                      {" · "}
+                      {entry.assetCount} assets · supply{" "}
+                      {trimAmount(entry.totalSupplyFormatted, 2)} {entry.symbol}
+                      {entry.holders !== null && ` · ${entry.holders} holders`}
+                      {entry.heldUsd !== null &&
+                        ` · $${entry.heldUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })} held`}
+                      {entry.valuePerShareUsd !== null &&
+                        ` · $${entry.valuePerShareUsd.toFixed(2)}/share`}
+                      {entry.strandedCount > 0 &&
+                        ` · ⚠ ${entry.strandedCount} stranded reward leg${entry.strandedCount === 1 ? "" : "s"}`}
+                    </p>
+                    <div className="address">
+                      {short(entry.address)}{" "}
+                      <button
+                        onClick={() => void copyText(entry.address, entry.address)}
+                      >
+                        {copied === entry.address ? "Copied" : "Copy address"}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="sample-actions">
+                    <b>
+                      {String(entry.rewardLegCount).padStart(2, "0")}
+                      <small>REWARD LEGS</small>
+                    </b>
+                    <button
+                      onClick={() =>
+                        void inspect(
+                          "https://composites.montramarkets.xyz/c/" + entry.address,
+                          "inspect",
+                          entry.address
+                        )
+                      }
+                    >
+                      Inspect →
+                    </button>
+                    <a
+                      href={"https://composites.montramarkets.xyz/c/" + entry.address}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      View on Montra ↗
+                    </a>
+                  </div>
+                </article>
+              ))}
+              {catalogue && visibleCatalogue.length === 0 && (
+                <div className="empty">
+                  <b>No Composites match.</b>
+                  <p>Try a different search, or turn off the reward-only filter.</p>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="list-note">
+            <b>About this list</b>
+            <p>
+              {catalogue?.note ||
+                "Seeded from Montra's CompositeFactory creations and extended by scanning factory logs, then read live from Elysium. A Composite is listed as reward-enabled only when its current claim mask marks at least one asset."}{" "}
+              Starred Composites stay in your watchlist on this device.
+            </p>
+          </div>
+        </section>
+      ) : (
+        <section className="inspector shell">
+          <NetworkPanel
+            data={networkIntel}
+            loading={networkLoading}
+            error={networkError}
+            checkedAt={networkCheckedAt}
+          />
+          <div className="inspect-heading">
+            <span className="eyebrow">
+              <i /> LIVE COMPOSITE INSPECTOR
+            </span>
+            <h1>
+              Inspect a Composite<span>.</span>
+            </h1>
+            <p>
+              Read its recipe, verify reward settings and factory provenance, see
+              what one share holds, simulate the call, and harvest with your wallet.
+            </p>
+          </div>
+          <form className="inspect-form" onSubmit={submit}>
+            <label htmlFor="composite">COMPOSITE LINK OR CONTRACT ADDRESS</label>
+            <div className="input-row">
+              <input
+                id="composite"
+                value={value}
+                onChange={(event) => setValue(event.target.value)}
+                spellCheck={false}
+                placeholder="Paste a Composite link or 0x address"
+              />
+              <button className="primary" disabled={loading || !value.trim()}>
+                {loading ? "Inspecting…" : "Inspect →"}
+              </button>
+            </div>
+            <div className="form-foot">
+              <button
+                type="button"
+                onClick={() =>
+                  setValue("https://composites.montramarkets.xyz/c/" + BEDROCK)
+                }
+              >
+                Use Bedrock demo
+              </button>
+              <span>Live Elysium reads · Wallet optional</span>
+            </div>
+          </form>
+
+          {error && (
+            <div className="error">
+              <b>Inspection failed</b>
+              <p>{error}</p>
+            </div>
+          )}
+
+          {data ? (
+            <div className="result">
+              <div className="result-head">
+                <div>
+                  <span className="result-avatar">{data.symbol.slice(0, 1)}</span>
+                  <div>
+                    <h2>{data.name}</h2>
+                    <small>
+                      {data.symbol} · {short(data.address)}
+                    </small>
+                  </div>
+                  <span
+                    className={
+                      data.factoryVerified === true
+                        ? "verified"
+                        : data.factoryVerified === false
+                          ? "failed"
+                          : "pending"
+                    }
+                  >
+                    {data.factoryVerified === true
+                      ? "● FACTORY VERIFIED"
+                      : data.factoryVerified === false
+                        ? "● NOT FACTORY RECOGNISED"
+                        : "○ PROVENANCE UNCHECKED"}
+                  </span>
+                </div>
+                <div className="result-links">
+                  <button
+                    onClick={() =>
+                      void copyText(
+                        window.location.origin + "/?c=" + data.address,
+                        "share"
+                      )
+                    }
+                  >
+                    {copied === "share" ? "Link copied" : "Copy share link"}
+                  </button>
+                  <a
+                    href={"https://composites.montramarkets.xyz/c/" + data.address}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open on Montra ↗
+                  </a>
+                </div>
+              </div>
+
+              <div className="metrics">
+                <div>
+                  <small>UNDERLYING ASSETS</small>
+                  <b>{data.assets.length}</b>
+                </div>
+                <div>
+                  <small>REWARD-ENABLED TOKENS</small>
+                  <b>{data.rewardLegCount}</b>
+                </div>
+                <div>
+                  <small>CLAIM MASK</small>
+                  <b>
+                    {data.claimMask} <span className="metric-sub">{data.claimMaskHex}</span>
+                  </b>
+                </div>
+                <div>
+                  <small>TOTAL SUPPLY</small>
+                  <b>{trimAmount(data.totalSupplyFormatted, 2)}</b>
+                </div>
+              </div>
+
+              {data.maskHasExtraBits && (
+                <div className="error">
+                  <b>Unusual claim mask</b>
+                  <p>
+                    This mask sets bits beyond the asset list. HarvestMate will not
+                    treat those bits as reward legs; check the contract before
+                    harvesting.
+                  </p>
+                </div>
+              )}
+
+              <div className="asset-panel">
+                <div className="panel-head">
+                  <div>
+                    <span className="eyebrow">THE RECIPE</span>
+                    <h3>Tokens held by this Composite</h3>
+                  </div>
+                  <span>{data.assets.length} ASSETS</span>
+                </div>
+                {data.assets.map((asset) => (
+                  <div className="asset" key={asset.address}>
+                    <div>
+                      <small>{String(asset.index + 1).padStart(2, "0")}</small>
+                      <b>{asset.symbol || short(asset.address)}</b>
+                      <code>{short(asset.address)}</code>
+                    </div>
+                    <div>
+                      <b>{trimAmount(asset.balanceFormatted)}</b>
+                      <small>Balance held, not pending rewards</small>
+                    </div>
+                    <div>
+                      <b>{trimAmount(asset.perShareFormatted)}</b>
+                      <small>Per share (previewRedeem)</small>
+                    </div>
+                    <span className={asset.rewardEnabled ? "flag-on" : "flag-off"}>
+                      {asset.rewardEnabled ? "REWARD ENABLED" : "NOT ENABLED"}
+                    </span>
+                  </div>
+                ))}
+                <p>
+                  A reward-enabled flag means the Composite is configured to collect
+                  this token&apos;s holder rewards. It does not mean rewards are
+                  currently waiting. Redeeming does not collect waiting rewards, so
+                  collect first if you want your part of them. {data.verification}
+                </p>
+              </div>
+
+              <div className="history-panel">
+                <div className="panel-head">
+                  <div>
+                    <span className="eyebrow">HARVEST HISTORY</span>
+                    <h3>Recent Harvested events</h3>
+                  </div>
+                  <span>
+                    {history
+                      ? `BLOCKS ${Number(history.fromBlock).toLocaleString()}–${Number(history.toBlock).toLocaleString()}`
+                      : historyLoading
+                        ? "SCANNING…"
+                        : "UNAVAILABLE"}
+                  </span>
+                </div>
+                {historyLoading ? (
+                  <p className="history-note">
+                    <i className="spinner" /> Scanning recent blocks for Harvested
+                    events…
+                  </p>
+                ) : history && history.records.length > 0 ? (
+                  history.records.slice(0, 8).map((record) => (
+                    <div className="leg" key={record.transactionHash}>
+                      <span>
+                        Block {Number(record.blockNumber).toLocaleString()} · mask{" "}
+                        {record.mask}
+                      </span>
+                      <a
+                        href={"https://explorer.elysium.xyz/tx/" + record.transactionHash}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {short(record.transactionHash)} ↗
+                      </a>
+                    </div>
+                  ))
+                ) : (
+                  <p className="history-note">
+                    {history
+                      ? "No harvests in the scanned window. That does not mean none are waiting — run the simulation below."
+                      : "Harvest history could not be read this time."}
+                  </p>
+                )}
+              </div>
+
+              <div className="preflight">
+                <div>
+                  <span className="eyebrow">TRANSACTION PREFLIGHT</span>
+                  <h3>Test the harvest path.</h3>
+                  <p>
+                    Simulate each enabled reward leg and the full harvest call before
+                    you decide whether to submit.
+                  </p>
+                  <button
+                    className="primary"
+                    disabled={simulating || data.rewardLegCount === 0}
+                    onClick={() => void inspect(value, "simulate", data.address)}
+                  >
+                    {simulating ? "Checking…" : "Simulate harvest →"}
+                  </button>
+                  {data.rewardLegCount === 0 && (
+                    <p className="hint">
+                      Nothing to simulate: no reward legs are enabled.
+                    </p>
+                  )}
+                </div>
+                <div className="preflight-box">
+                  {data.simulation ? (
+                    <>
+                      <b className={data.simulation.aggregate.status}>
+                        {data.simulation.aggregate.status === "passed"
+                          ? "Full harvest simulation passed"
+                          : data.simulation.aggregate.status === "failed"
+                            ? "Full harvest simulation reverted"
+                            : "Simulation skipped"}
+                      </b>
+                      <p>{data.simulation.note}</p>
+                      {data.simulation.legs.map((leg) => (
+                        <div className="leg" key={leg.index}>
+                          <span>
+                            {data.assets.find((asset) => asset.index === leg.index)
+                              ?.symbol || short(leg.assetAddress)}
+                          </span>
+                          <b className={leg.status}>
+                            {leg.status === "passed"
+                              ? "Preflight passed"
+                              : "Preflight reverted"}
+                          </b>
+                        </div>
+                      ))}
+                      {data.simulation.gasUnits && (
+                        <div className="leg">
+                          <span>Estimated gas</span>
+                          <b>
+                            {Number(data.simulation.gasUnits).toLocaleString()} units
+                            {gasEstimateHype
+                              ? ` · ≈ ${gasEstimateHype} HYPE at the live precompile price`
+                              : ""}
+                          </b>
+                        </div>
+                      )}
+                      {failed > 0 && passed > 0 && (
+                        <p>
+                          Some individual legs passed while others reverted. No
+                          harvest was executed.
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <div className="waiting">
+                      Run the check to see whether the harvest call currently
+                      simulates, and what it would cost in gas.
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <section className="live-harvest">
+                <div className="live-harvest-head">
+                  <div>
+                    <span className="eyebrow">LIVE HARVEST</span>
+                    <h3>Submit harvest on Elysium</h3>
+                    <p>
+                      Connect your wallet, review the claim mask, then approve the
+                      transaction in your wallet.
+                    </p>
+                  </div>
+                  <span className="live-chain">CHAIN 99901</span>
+                </div>
+                <div className="live-harvest-details">
+                  <div>
+                    <small>CONTRACT</small>
+                    <b>{short(data.address)}</b>
+                  </div>
+                  <div>
+                    <small>HARVEST MASK</small>
+                    <b>{data.claimMask}</b>
+                  </div>
+                  <div>
+                    <small>REWARD LEGS</small>
+                    <b>{data.rewardLegCount}</b>
+                  </div>
+                </div>
+                <div className="live-actions">
+                  {!walletAddress ? (
+                    <button
+                      className="primary"
+                      onClick={() => void connectWallet()}
+                      disabled={walletBusy}
+                    >
+                      {walletBusy ? "Connecting…" : "Connect wallet →"}
+                    </button>
+                  ) : (
+                    <>
+                      <span className="connected-wallet">
+                        Connected: {short(walletAddress)}
+                      </span>
+                      <button
+                        className="primary"
+                        onClick={() => void executeHarvest()}
+                        disabled={
+                          txBusy ||
+                          data.rewardLegCount === 0 ||
+                          !data.simulation ||
+                          data.simulation.aggregate.status !== "passed"
+                        }
+                      >
+                        {txBusy ? "Waiting…" : "Review & harvest →"}
+                      </button>
+                    </>
+                  )}
+                </div>
+                {walletAddress &&
+                  data.rewardLegCount > 0 &&
+                  (!data.simulation ||
+                    data.simulation.aggregate.status !== "passed") && (
+                    <p className="hint">
+                      Run “Simulate harvest” first — the live harvest unlocks when
+                      the full simulation passes.
+                    </p>
+                  )}
+                {txStatus && <p className="tx-status">{txStatus}</p>}
+                {txHash && (
+                  <p className="tx-status">
+                    Transaction:{" "}
+                    <a
+                      href={"https://explorer.elysium.xyz/tx/" + txHash}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {short(txHash)} · View on explorer ↗
+                    </a>
+                  </p>
+                )}
+                {deltas.length > 0 && (
+                  <div className="delta-box">
+                    <b>What changed in the Composite</b>
+                    {deltas.map((delta) => (
+                      <div className="leg" key={delta.symbol}>
+                        <span>{delta.symbol}</span>
+                        <b className="passed">{delta.deltaFormatted}</b>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <p className="live-warning">
+                  This sends <code>harvest({data.claimMask})</code> to the Composite.
+                  It may spend HYPE gas
+                  {gasEstimateHype ? ` (estimated ≈ ${gasEstimateHype} HYPE)` : ""}.
+                  The Composite&apos;s harvest logic determines where collected
+                  rewards go. Only proceed if you understand and accept the
+                  transaction shown in your wallet.
+                </p>
+              </section>
+
+              <div className="safety">
+                <b>✓ No transaction is sent until you approve it in your wallet.</b>
+                <span>
+                  Simulation is a preflight check, not proof that rewards are owed
+                  or a guarantee of success.
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="empty">
+              <b>No Composite inspected yet.</b>
+              <p>Paste a link above or pick one from the catalogue.</p>
+              <button
+                onClick={() => {
+                  setTab("rewards");
+                  ensureCatalogue();
+                }}
+              >
+                Back to catalogue
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+
+      <footer className="footer shell">
+        <a
+          className="brand"
+          href="#"
+          onClick={(event) => {
+            event.preventDefault();
+            setWelcome(true);
+          }}
+        >
+          <Brand />
+          harvestmate
+        </a>
+        <div>
+          <a
+            href="https://composites.montramarkets.xyz/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Montra Composites ↗
+          </a>
+          <a
+            href="https://composites.montramarkets.xyz/competition"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Competition ↗
+          </a>
+          <a href="https://montralaunch.com/docs/composites" target="_blank" rel="noreferrer">
+            Docs ↗
+          </a>
+          <a href="https://github.com/fawazfff/HarvestMate" target="_blank" rel="noreferrer">
+            GitHub ↗
+          </a>
+        </div>
+        <small>Live harvest tools for Montra Composites · Elysium</small>
+      </footer>
+    </main>
+  );
 }
