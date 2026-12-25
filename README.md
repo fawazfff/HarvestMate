@@ -1,46 +1,74 @@
 # HarvestMate
 
-**See what your Montra Composite can earn: browse the full catalogue, inspect reward settings, preflight the harvest, and submit it with explicit wallet approval.**
-
-HarvestMate is a discovery, inspection, and user-triggered harvest tool for Montra Composites on Elysium, built for the [Composites competition](https://composites.montramarkets.xyz/competition).
+**See what your Montra Composite can earn.**
 
 Live app: https://harvestmate.vercel.app
+Built for the [Montra Composites competition](https://composites.montramarkets.xyz/competition) on Elysium.
 
-## What it does
+## The idea, in plain words
 
-- **Rewards catalogue.** Lists every Composite from Montra's public API (the same API the Composites site runs on), verifying each claim mask live on Elysium, with holders, held value and stranded-reward warnings. If that API is unavailable it falls back to a CompositeFactory seed extended by log scanning. Search, filter to reward-enabled only, and star Composites into a watchlist kept on your device.
-- **Factory-verified inspector.** Paste any Composite page link or contract address (or share a `?c=<address>` deep link). HarvestMate checks the address against the CompositeFactory's `isComposite`, reads the fixed recipe, current balances, and what one share holds via `previewRedeem`.
-- **Harvest history.** Scans recent blocks for the Composite's `Harvested` events.
-- **Preflight.** Simulates each reward leg and the full `harvest(mask)` call with `eth_call`, estimates the gas, and prices it in HYPE using the live ArbGasInfo precompile price.
-- **Wallet-approved harvest.** Connect an injected EVM wallet on Elysium; the app re-checks the live claim mask, simulates from your account, and only then asks your wallet to approve `harvest(mask)`. After confirmation it re-reads the Composite and shows the balance changes.
+A **Composite** is a basket of tokens. You hold one share token, and behind it sits a fixed mix of other tokens.
 
-Verified examples: **Bedrock** (MONTRA reward-enabled, claim mask 1) and **Meme Mania** (EACCAT and BLOB, claim mask 3).
+Some of those tokens pay **rewards to their holders**. But a Composite can only collect those rewards if it was set up that way when it was created. If nobody marked a token for reward collection at creation, its rewards are lost for good. That setting is stored onchain as a **claim mask**: one on/off switch per token in the basket.
 
-## Elysium precompile integration
+That information is hard to see at a glance. So HarvestMate answers three simple questions for every Composite:
 
-The dashboard includes live network intelligence from two Elysium ArbOS precompiles, after verifying `eth_chainId` is `99901`: `ArbGasInfo` (`0x...006c`) via `getPricesInWei()` and `ArbSys` (`0x...0064`) via `arbBlockNumber()`. The six `uint256` gas values are decoded in the official order: per-L2-transaction, L1 calldata per byte, storage allocation, base ArbGas price, congestion ArbGas price, and total ArbGas price. The UI refreshes every 30 seconds, reports stale/unavailable data honestly, and uses the total gas price to estimate the HYPE cost of a simulated harvest. That estimate is indicative, not a fee quote.
+1. **Which Composites can collect rewards, and from which tokens?**
+2. **What is inside this Composite, and what does one share hold?**
+3. **Does collecting (the "harvest") actually work right now, and what would it cost?**
 
-## Important distinction
+And when you are ready, it lets you run the harvest yourself, with your own wallet approving the transaction.
 
-A reward-enabled flag means a Composite is configured to collect a token's holder rewards. It does not mean rewards are currently waiting to be collected. Token balances held by a Composite are not pending-reward amounts. Montra's design collects rewards into the Composite, where they benefit all share holders; there is no separate holder claim for these Composite rewards. Redeeming does not collect waiting rewards, so collect first if you want your part of them.
+## How to use it
 
-## Run locally
+No account, no wallet needed to look around.
 
-Requirements: Node.js 22 or newer.
+1. **Browse.** The home screen lists every Composite on Elysium, reward-enabled ones first. Search by name or reward token, sort by reward legs, held value or holders, and star the ones you care about to keep a watchlist on your device.
+2. **Inspect.** Click any Composite (or paste a Montra link or contract address). You will see:
+   - a **factory-verified** badge if Montra's CompositeFactory confirms it is real,
+   - the tokens inside, which ones have reward collection switched on, current balances, and what **one share** holds,
+   - market value per share, holders, how far the trading pool price has drifted from share value, and warnings for **stranded rewards** that can never be collected,
+   - past harvests, with the amounts that were collected.
+3. **Test.** "Simulate harvest" runs the exact harvest call against the live chain without sending anything. It checks each reward token separately and all together, and estimates the fee in HYPE.
+4. **Collect.** Connect your wallet (Elysium network), and HarvestMate re-checks the settings, re-runs the test from your account, and only then asks your wallet to approve. After it confirms, you see exactly which balances changed.
+
+You can also share any inspection as a link, for example:
+https://harvestmate.vercel.app/?c=0x78688be7f30a2c57614ea3ac62ad48bcc8c69806 (Bedrock)
+
+## Good to know
+
+- **"Reward enabled" does not mean rewards are waiting.** It means the Composite is allowed to collect that token's rewards. Whether anything is waiting depends on the token.
+- **Balances are not pending rewards.** The amounts shown are what the Composite currently holds.
+- **Collect before you redeem.** Redeeming shares does not collect waiting rewards first, so harvest first if you want your part of them.
+- **Names prove nothing.** Anyone can name a Composite anything. HarvestMate checks the address against Montra's factory and warns you if it is not recognised.
+- **Nothing is automatic.** HarvestMate never sends a transaction on its own. Every harvest needs your wallet's approval, and you pay the network fee.
+
+## How it works under the hood
+
+- **Catalogue:** Montra's public API (the same one the Composites site runs on) lists every Composite. HarvestMate then verifies each one's claim mask directly on Elysium before calling it reward-enabled. If that API is down, it falls back to a seed list extended by scanning the CompositeFactory's creation logs.
+- **Inspection:** reads the Composite contract itself: recipe (`assets()`), claim mask, balances, and per-share holdings (`previewRedeem`). Provenance comes from the factory's `isComposite()`.
+- **Harvest history:** Montra's activity API for collected amounts, with an onchain `Harvested` event scan as fallback.
+- **Simulation:** `eth_call` against the live chain, per reward leg and for the full mask, plus a gas estimate.
+- **Elysium precompiles:** the network panel reads ArbGasInfo (`0x...006c`) for live gas prices and ArbSys (`0x...0064`) for the block number, after checking the chain ID is `99901`. The total gas price is what prices your harvest estimate in HYPE.
+- **Safety checks before signing:** correct network, claim mask unchanged since inspection, simulation passing from your account. No token approvals are ever requested.
+
+## Run it yourself
+
+You need Node.js 22 or newer.
 
     npm install
     npm run dev
 
-Open http://localhost:3000.
+Then open http://localhost:3000.
 
-## Test and build
+Checks:
 
-    npm test
-    npm run lint
-    npm run build
-    npm start
+    npm test        # unit tests
+    npm run lint    # ESLint
+    npm run build   # production build
+    npm start       # serve the production build
 
-## Network
+## Network details
 
 | Setting | Value |
 | --- | --- |
@@ -48,16 +76,9 @@ Open http://localhost:3000.
 | Chain ID | 99901 |
 | Gas token | HYPE |
 | RPCs (fallback order) | https://rpc.elysium.kinetiq.xyz, https://rpc.montramarkets.xyz, https://montralaunch.com/api/rpc |
-| CompositeFactory | 0x8263e6da770ee872c48a57e934fc633f519205ab (as published at api.montramarkets.xyz/api/config) |
+| CompositeFactory | 0x8263e6da770ee872c48a57e934fc633f519205ab |
 
-## Safety
+## More docs
 
-Browsing, inspection and simulation are read-only and need no wallet. Harvest execution is user-triggered, never automatic: the wallet must be on Elysium (chain ID 99901), the live claim mask must still match the inspected mask, and simulation from the connected account must pass before the wallet is asked to sign. The user pays any network gas. A passing simulation is not proof that rewards are owed or a guarantee of success. Review the wallet's transaction details before approving.
-
-## Project docs
-
-See SUBMISSION.md for the competition submission and PRD.md for product requirements and scope.
-
-## Built with
-
-Next.js, React, TypeScript, and viem.
+- [SUBMISSION.md](SUBMISSION.md) — the competition submission write-up.
+- [PRD.md](PRD.md) — product requirements and scope.

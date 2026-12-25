@@ -283,6 +283,24 @@ function NetworkPanel({
   );
 }
 
+function CountUp({ value }: { value: number | null }) {
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    if (value == null) return;
+    const start = performance.now();
+    const duration = 900;
+    let frame = 0;
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      setShown(Math.round(value * (1 - Math.pow(1 - t, 3))));
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [value]);
+  return <>{value == null ? "—" : shown.toLocaleString()}</>;
+}
+
 export default function Home() {
   const [welcome, setWelcome] = useState(true);
   const [tab, setTab] = useState<"rewards" | "inspect">("rewards");
@@ -400,6 +418,13 @@ export default function Home() {
   const ensureCatalogue = useCallback(() => {
     if (!catalogue && !catalogueLoading) void loadCatalogue();
   }, [catalogue, catalogueLoading, loadCatalogue]);
+
+  useEffect(() => {
+    // Landing page shows live catalogue counts, so start loading on mount.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    ensureCatalogue();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -693,10 +718,30 @@ export default function Home() {
               <em>Composite can earn.</em>
             </h1>
             <p>
-              Every Composite on Elysium, checked live: which tokens have reward
-              collection enabled, what one share holds, whether the harvest call
-              works, and a wallet-approved harvest when you are ready.
+              A Composite is a basket of tokens. Some tokens inside pay rewards
+              to their holders, but only if the basket was set up to collect
+              them. HarvestMate checks every Composite on Elysium and shows
+              you, in plain terms, which ones can collect rewards, what one
+              share holds, and whether collecting works right now.
             </p>
+            <div className="live-stats" aria-label="Live catalogue statistics">
+              <div>
+                <b>
+                  <CountUp value={catalogue?.total ?? null} />
+                </b>
+                <span>Composites tracked live</span>
+              </div>
+              <div>
+                <b>
+                  <CountUp value={catalogue?.rewardEnabled ?? null} />
+                </b>
+                <span>can collect rewards</span>
+              </div>
+              <div>
+                <b>No wallet</b>
+                <span>needed to browse and test</span>
+              </div>
+            </div>
             <button
               className="primary welcome-cta"
               onClick={() => {
@@ -704,17 +749,26 @@ export default function Home() {
                 ensureCatalogue();
               }}
             >
-              Open HarvestMate <b>→</b>
+              Browse reward Composites <b>→</b>
+            </button>
+            <button
+              className="outline welcome-secondary"
+              onClick={() => {
+                setWelcome(false);
+                void inspect(BEDROCK);
+              }}
+            >
+              See a live example: Bedrock
             </button>
             <div className="welcome-points">
               <span>
-                <b>01</b> Browse the full Composite catalogue
+                <b>01</b> Find a Composite that can collect rewards
               </span>
               <span>
-                <b>02</b> Inspect reward tokens and per-share holdings
+                <b>02</b> See what is inside and what one share holds
               </span>
               <span>
-                <b>03</b> Simulate, then harvest with your wallet
+                <b>03</b> Test the harvest free, then collect with your wallet
               </span>
             </div>
           </div>
@@ -733,10 +787,20 @@ export default function Home() {
                   <small>COMPOSITE · ELYSIUM</small>
                 </div>
               </div>
-              <div className="preview-token">
+              <div className="preview-token glow-row">
                 <b>MONTRA</b>
-                <span>Reward enabled</span>
+                <span>Rewards can be collected</span>
                 <i>ON</i>
+              </div>
+              <div className="preview-token dim-row">
+                <b>WHYPE</b>
+                <span>Not marked for rewards</span>
+                <i className="off">OFF</i>
+              </div>
+              <div className="preview-token dim-row">
+                <b>KNTQ</b>
+                <span>Collected rewards land here</span>
+                <i className="off">IN</i>
               </div>
               <div className="preview-foot">
                 <span>CLAIM MASK</span>
@@ -747,6 +811,17 @@ export default function Home() {
             <span className="chip chip-b">Factory-verified</span>
           </div>
         </section>
+        <div className="marquee" aria-hidden="true">
+          <div className="marquee-track">
+            {[0, 1].map((copy) => (
+              <span key={copy}>
+                REWARD-ENABLED TOKENS ✦ CLAIM MASKS CHECKED ONCHAIN ✦
+                FACTORY-VERIFIED ✦ HARVEST SIMULATION ✦ GAS PRICED IN HYPE ✦
+                POOL DRIFT ✦ STRANDED-REWARD WARNINGS ✦&nbsp;
+              </span>
+            ))}
+          </div>
+        </div>
         <div className="welcome-foot">
           <div className="shell">
             <b>READ FIRST, SIGN LAST</b>
@@ -940,8 +1015,12 @@ export default function Home() {
             </div>
           ) : (
             <div className="sample-list">
-              {visibleCatalogue.map((entry) => (
-                <article className="sample" key={entry.address}>
+              {visibleCatalogue.map((entry, index) => (
+                <article
+                  className="sample"
+                  key={entry.address}
+                  style={{ animationDelay: `${Math.min(index, 12) * 45}ms` }}
+                >
                   <div className={"sample-icon" + (entry.rewardLegCount > 1 ? " purple" : "")}>
                     {(entry.symbol || entry.name || "?").slice(0, 1)}
                   </div>
