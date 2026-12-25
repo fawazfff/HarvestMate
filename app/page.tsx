@@ -513,6 +513,12 @@ export default function Home() {
               }
             ]
           });
+          // Adding a chain does not guarantee the wallet switches to it.
+          // Explicitly request the switch, then verify the active chain below.
+          await provider.request({
+            method: "wallet_switchEthereumChain",
+            params: [{ chainId: "0x1869d" }]
+          });
         }
         chainId = await wallet.getChainId();
       }
