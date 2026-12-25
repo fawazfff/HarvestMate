@@ -1295,7 +1295,7 @@ export default function Home() {
                     </div>
                     <div>
                       <b>{trimAmount(asset.perShareFormatted)}</b>
-                      <small>Per share (previewRedeem)</small>
+                      <small>What one share holds</small>
                     </div>
                     <span className={asset.rewardEnabled ? "flag-on" : "flag-off"}>
                       {asset.rewardEnabled ? "REWARD ENABLED" : "NOT ENABLED"}
