@@ -296,13 +296,36 @@ function NetworkPanel({
   );
 }
 
+function avatarHue(seed: string) {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  return hash % 360;
+}
+
+function avatarStyle(seed: string) {
+  const hue = avatarHue(seed || "?");
+  return {
+    background: `linear-gradient(135deg, hsl(${hue} 68% 46%), hsl(${(hue + 45) % 360} 72% 36%))`,
+    color: "#fff"
+  };
+}
+
+function initials(label: string) {
+  const clean = (label || "?").replace(/[^a-zA-Z0-9 ]/g, "").trim();
+  const words = clean.split(/\s+/).filter(Boolean);
+  if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
+  return clean.slice(0, 2).toUpperCase() || "?";
+}
+
 function TokenIcon({
   symbol,
   imageUrl,
+  seed,
   size = 22
 }: {
   symbol: string;
   imageUrl?: string | null;
+  seed?: string;
   size?: number;
 }) {
   const [failed, setFailed] = useState(false);
@@ -325,10 +348,15 @@ function TokenIcon({
   return (
     <span
       className="token-icon token-icon-fallback"
-      style={{ width: size, height: size, fontSize: Math.max(9, size * 0.42) }}
+      style={{
+        width: size,
+        height: size,
+        fontSize: Math.max(8, size * 0.36),
+        ...avatarStyle(seed || symbol)
+      }}
       aria-hidden="true"
     >
-      {(symbol || "?").slice(0, 1)}
+      {initials(symbol)}
     </span>
   );
 }
@@ -849,13 +877,13 @@ export default function Home() {
                 <i>ON</i>
               </div>
               <div className="preview-token dim-row">
-                <TokenIcon symbol="WHYPE" size={24} />
+                <TokenIcon symbol="WHYPE" seed="0xba876237b0f021a6c6d852d6c26e107997cc5e81" size={24} />
                 <b>WHYPE</b>
                 <span>Not marked for rewards</span>
                 <i className="off">OFF</i>
               </div>
               <div className="preview-token dim-row">
-                <TokenIcon symbol="KNTQ" size={24} />
+                <TokenIcon symbol="KNTQ" seed="0xe45a355d9e9cad2ad85f2d03e3ee3102a036acf0" size={24} />
                 <b>KNTQ</b>
                 <span>Collected rewards land here</span>
                 <i className="off">IN</i>
@@ -1080,12 +1108,15 @@ export default function Home() {
                   key={entry.address}
                   style={{ animationDelay: `${Math.min(index, 12) * 45}ms` }}
                 >
-                  <div className={"sample-icon" + (entry.rewardLegCount > 1 ? " purple" : "")}>
+                  <div
+                    className="sample-icon"
+                    style={entry.imageUrl ? undefined : avatarStyle(entry.address)}
+                  >
                     {entry.imageUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={entry.imageUrl} alt="" loading="lazy" />
                     ) : (
-                      (entry.symbol || entry.name || "?").slice(0, 1)
+                      initials(entry.name || entry.symbol)
                     )}
                   </div>
                   <div className="sample-info">
@@ -1126,6 +1157,7 @@ export default function Home() {
                                 key={token.symbol}
                                 symbol={token.symbol}
                                 imageUrl={token.imageUrl}
+                                seed={entry.address + token.symbol}
                                 size={18}
                               />
                             ))}
@@ -1390,6 +1422,7 @@ export default function Home() {
                       <TokenIcon
                         symbol={asset.symbol || "?"}
                         imageUrl={data.market?.tokenImages?.[asset.address.toLowerCase()]}
+                        seed={asset.address}
                         size={26}
                       />
                       <b>{asset.symbol || short(asset.address)}</b>
