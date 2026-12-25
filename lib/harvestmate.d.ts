@@ -1,0 +1,15 @@
+export declare function extractCompositeAddress(value: unknown): string | null;
+export declare function rewardLegIndexes(claimMask: bigint, assetCount: number): number[];
+export declare function maskHasExtraBits(claimMask: bigint, assetCount: number): boolean;
+export declare function estimateHarvestCostWei(
+  gasUnits: bigint | number | string | null | undefined,
+  totalGasPriceWei: bigint | number | string | null | undefined
+): bigint | null;
+export declare function compareCatalogueEntries(
+  a: { rewardLegCount: number; totalSupply?: string; name?: string },
+  b: { rewardLegCount: number; totalSupply?: string; name?: string }
+): number;
+export declare function createRateLimiter(options: {
+  limit: number;
+  windowMs: number;
+}): (key: string, now?: number) => boolean;

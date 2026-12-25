@@ -1,12 +1,10 @@
 import { NextResponse } from "next/server";
-import { createPublicClient, http, toFunctionSelector } from "viem";
+import { toFunctionSelector } from "viem";
 import { ARB_GAS_INFO, ARB_SYS, assertElysiumChainId, decodeUint256Words, formatWei } from "@/lib/elysium-precompiles.mjs";
+import { client } from "@/lib/chain";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const RPC_URL = "https://rpc.elysium.kinetiq.xyz";
-const client = createPublicClient({ transport: http(RPC_URL, { timeout: 8_000, retryCount: 0 }) });
 const GAS_SELECTOR = toFunctionSelector("getPricesInWei()");
 const BLOCK_SELECTOR = toFunctionSelector("arbBlockNumber()");
 

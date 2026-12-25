@@ -2,18 +2,18 @@
 
 ## Product requirements document
 
-**Version:** 1.0  
-**Status:** MVP scope  
-**Competition:** Montra Holidays Builders  
+**Version:** 2.0  
+**Status:** Competition build  
+**Competition:** Montra Composites competition (https://composites.montramarkets.xyz/competition)  
 **Network:** Elysium mainnet, chain ID 99901  
 **Primary demo Composite:** Bedrock  
 **Reference:** https://composites.montramarkets.xyz/c/0x78688be7f30a2c57614ea3ac62ad48bcc8c69806
 
 ## 1. Product summary
 
-HarvestMate is a read-only Composite reward inspection and harvest preflight tool for Montra. A user pastes a Composite page URL or contract address. HarvestMate reads the Composite's asset recipe and reward claim mask, maps marked reward legs to the correct underlying assets, and runs non-broadcasting simulations of the harvest call.
+HarvestMate is a Composite reward catalogue, inspection and harvest tool for Montra. It lists Composites discovered from the CompositeFactory, reads each one live on Elysium, and lets a user inspect any Composite's recipe, claim mask, per-share holdings and harvest history, simulate the harvest call, and finally submit a real harvest with explicit wallet approval.
 
-The MVP is deliberately non-custodial and read-only. It does not ask for a wallet connection, approval, private key, gas balance, or signature. It does not send transactions.
+Browsing, inspection and simulation are read-only and need no wallet. Live harvest is non-custodial and user-triggered: the app never asks for a private key or token approval, re-checks the claim mask, simulates from the connected account, and only broadcasts after the user approves in their wallet.
 
 ## 2. Problem
 
@@ -25,7 +25,7 @@ A user looking at a Composite needs a quick way to answer:
 - Does the current harvest call simulate successfully?
 - Does any individual marked leg revert when tested separately?
 
-The MVP focuses on making this state understandable before a user takes action.
+The product focuses on making this state understandable before a user takes action.
 
 ## 3. Target user
 
@@ -77,14 +77,22 @@ The MVP focuses on making this state understandable before a user takes action.
 - Display simulation success or revert reason.
 - A successful simulation means only that the call did not revert at simulation time. It does not prove rewards are owed or guarantee a later transaction will succeed.
 
-### FR-6: No transaction execution in the MVP
-- Do not call wallet.writeContract, eth_sendRawTransaction, eth_sendTransaction, or any transaction submission method.
-- Do not ask for a seed phrase or private key.
-- Do not request token approvals.
-- Do not add gas costs or fees to the user's balance.
-- Do not present an eth_call result as a completed harvest.
+### FR-6: Wallet-approved live harvest
+- Harvest execution is explicit and user-triggered, never automatic.
+- The wallet must be on Elysium (99901); the live claim mask must match the inspected mask; simulation from the connected account must pass before signing is requested.
+- Do not ask for a seed phrase or private key. Do not request token approvals.
+- The user pays network gas; show an indicative HYPE estimate from the precompile gas price first.
+- Track the receipt and show before/after Composite balance changes. Do not present an eth_call result as a completed harvest.
 
-### FR-7: Elysium ArbOS precompile intelligence\n- Verify the RPC chain ID is exactly `99901` before accepting precompile data.\n- Read `ArbGasInfo.getPricesInWei()` at `0x...006c` and decode all six `uint256` values in ABI order.\n- Read `ArbSys.arbBlockNumber()` at `0x...0064`.\n- Display the current L2 block, total L2 gas price, L1 calldata price per byte, and congestion component.\n- Refresh independently of Composite inspection every 30 seconds.\n- Show loading, verified, stale/unavailable and error states. Never imply the network prices are an exact fee quote for a harvest call.\n\n## 6. UX and visual direction
+### FR-7: Elysium ArbOS precompile intelligence
+- Verify the RPC chain ID is exactly `99901` before accepting precompile data.
+- Read `ArbGasInfo.getPricesInWei()` at `0x...006c` and decode all six `uint256` values in ABI order.
+- Read `ArbSys.arbBlockNumber()` at `0x...0064`.
+- Display the current L2 block, total L2 gas price, L1 calldata price per byte, and congestion component.
+- Refresh independently of Composite inspection every 30 seconds.
+- Show loading, verified, stale/unavailable and error states. Never imply the network prices are an exact fee quote for a harvest call.
+
+## 6. UX and visual direction
 
 Use the user's LunchDrop visual language as the design reference:
 - Warm cream/paper base with charcoal ink.
@@ -102,7 +110,7 @@ Use the user's LunchDrop visual language as the design reference:
 - TypeScript.
 - viem for Elysium JSON-RPC reads and eth_call simulations.
 - Next.js route handler keeps RPC requests server-side.
-- No database, authentication, analytics vendor, or wallet SDK required for this MVP.
+- No database, authentication or analytics vendor required; wallet access uses the injected EIP-1193 provider directly.
 - No environment variables are required for the documented public RPC.
 - Uses the network's public Elysium RPC first, with the Montra gateway as a fallback because the Montra gateway returned HTTP 403 from the Vercel runtime during deployment verification.
 
@@ -113,43 +121,41 @@ Use the user's LunchDrop visual language as the design reference:
 - The app distinguishes reward configuration from claimable reward amounts.
 - All simulations are explicitly labeled read-only.
 - The app says no transaction was sent.
-- Factory provenance is not independently attested by this MVP; it reports that it read a Composite-compatible interface.
+- Factory provenance is checked with the CompositeFactory isComposite call and shown in the UI; unrecognised addresses are warned about, not blocked from inspection.
 
-## 9. Out of scope for MVP
+## 9. Out of scope
 
 - Automatic keeper scheduling or background harvesting.
-- Reward amount estimation unless a verified reward-preview interface is added.
-- Real transaction execution.
-- Wallet connection and approvals.
-- Composite discovery/indexing across all Montra addresses.
+- Exact pending-reward amount estimation unless a verified reward-preview interface is added.
 - Testnet deployment, since a Montra Composite testnet deployment has not been verified.
-- Zap-in, zap-out, swaps, or portfolio actions.
+- Zap-in, zap-out, swaps, mint/redeem execution, or portfolio actions.
 
-## 10. MVP acceptance criteria
+## 10. Acceptance criteria
 
 - A valid Composite page link is accepted.
 - Bedrock can be inspected on Elysium using live RPC data.
 - The app displays actual onchain metadata, recipe assets, reward flags, and balances when those reads are available.
-- The preflight button runs eth_call only.
-- No transaction is broadcast and no wallet is requested.
+- The preflight button runs eth_call only and estimates gas.
+- The catalogue lists factory-discovered Composites read live from Elysium.
+- Inspection shows factory provenance, per-share holdings and recent Harvested events.
+- No transaction is broadcast until the user approves it in their wallet.
 - Invalid addresses, non-contract addresses, RPC failures, and unsupported contracts produce readable errors.
 - Layout works on desktop and mobile.
 - Production build completes on Vercel.
 
 ## 11. Demo script
 
-1. Open HarvestMate.
-2. Leave the Bedrock Composite URL in the input.
-3. Click **Inspect Composite**.
-4. Show the live asset recipe and reward flag mapping.
-5. Explain that the claim mask, not the Composite's name, determines which assets have reward collection enabled.
-6. Click **Simulate harvest**.
-7. Show the per-leg and full-mask preflight results.
-8. Point out the read-only notice: no wallet connection, approvals, gas, or transaction are used.
+1. Open HarvestMate and enter the catalogue.
+2. Show reward-enabled Composites first; search by a reward token.
+3. Click **Inspect** on Bedrock; show the factory-verified badge, recipe, reward flags and per-share holdings.
+4. Show recent Harvested events.
+5. Click **Simulate harvest**; show per-leg and full-mask results plus the HYPE gas estimate.
+6. Optionally connect a wallet to show the live harvest safety checks.
 
 ## 12. Known limitations
 
 - A passing eth_call is a preflight result, not a reward amount or a successful onchain harvest.
-- The MVP does not query a dedicated pending-rewards view because an exact, verified generic reward-amount interface is not part of the Composite ABI used here.
-- Factory provenance is not checked in this version.
-- A real transaction would require a separate explicit execution feature, an Elysium wallet, and HYPE for gas.
+- HarvestMate does not query a dedicated pending-rewards view because an exact, verified generic reward-amount interface is not part of the Composite ABI used here.
+- The catalogue comes from Montra's public API with onchain verification and a factory-seed fallback; very new Composites may take a refresh to appear.
+- Harvest history covers roughly the last million blocks.
+- A live harvest requires an Elysium wallet and HYPE for gas.
