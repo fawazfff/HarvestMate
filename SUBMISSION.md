@@ -12,7 +12,9 @@ Before you create a basket, HarvestMate warns which rewards you'd strand forever
 
 **Source:** https://github.com/fawazfff/HarvestMate
 
-**Competition:** https://composites.montramarkets.xyz/competition — "something that isn't a token": an app. It also uses Elysium's precompiles.
+**Competition:** https://composites.montramarkets.xyz/competition — "something that isn't a token": an app. It also uses Elysium's precompiles. Entry submitted 25 Dec 2026.
+
+**Demo thread (video):** https://x.com/fawaztechyt_/status/2136473800946622603
 
 ## Short description
 
@@ -30,7 +32,8 @@ A Composite can contain several tokens, but only the tokens marked for rewards a
 4. Reads the recipe, balances, total supply and per-share holdings (`previewRedeem` for one share).
 5. Scans recent blocks for `Harvested` events.
 6. Simulates every marked harvest leg independently, then the full claim mask, and estimates gas priced with the live precompile gas price.
-7. Connects an injected wallet on Elysium, re-checks the mask, simulates from the connected account, requests explicit wallet approval, broadcasts `harvest(mask)`, tracks the receipt, and shows before/after balance changes.
+7. Warns creators before creation (Creator check: pick tokens, set switches, get the recommended claim mask) and ranks already-stranded baskets (Stranded leaderboard).
+8. Connects an injected wallet on Elysium, re-checks the mask, simulates from the connected account, requests explicit wallet approval, broadcasts `harvest(mask)`, tracks the receipt, and shows before/after balance changes.
 
 It does not claim rewards are owed or promise that a harvest will succeed.
 
@@ -59,8 +62,8 @@ These results were read from Elysium mainnet, chain ID 99901, in December 2026. 
 
 ## One-minute demo
 
-1. Open https://harvestmate.vercel.app and click **Open HarvestMate**.
-2. Show the catalogue: reward-enabled Composites first, with live claim masks. Search for a reward token.
+1. Open https://harvestmate.vercel.app. Live counters show 56 Composites, 28 reward-enabled. Click **Creator check**, add MONTRA, flip its switch OFF to see the stranded-forever warning, then ON for the safe verdict. Click **Stranded** for the ranked leaderboard (15 stranded legs, 6 Composites).
+2. Click **Browse reward Composites**: reward-enabled first, token images and generated avatars, live claim masks. Search for Bedrock.
 3. Click **Inspect** on Bedrock. Point out the factory-verified badge, the MONTRA reward flag, and the per-share column.
 4. Show the recent Harvested events.
 5. Click **Simulate harvest**: per-leg and full-mask results, plus the gas estimate in HYPE from the precompile price.
@@ -74,8 +77,8 @@ A shareable deep link opens the inspector directly: https://harvestmate.vercel.a
 - Elysium mainnet, chain ID 99901, with RPC fallback across Kinetiq, Montra and the Montra gateway.
 - CompositeFactory `0x8263e6da770ee872c48a57e934fc633f519205ab` (as published at api.montramarkets.xyz/api/config) for provenance and catalogue discovery.
 - Server-side caching and rate limiting on the inspect API; catalogue and history responses are cached briefly.
-- No database, private keys or paid API required. Unit tests cover address parsing, claim-mask mapping, gas estimation, catalogue ordering, rate limiting and precompile decoding; CI runs tests, lint and build.
+- No database, private keys or paid API required. Unit tests cover address parsing, claim-mask mapping, gas estimation, catalogue ordering, rate limiting, preflight verdicts, stranded ranking and precompile decoding. A CI workflow (tests, lint, build) is prepared and pending manual addition via GitHub's web editor, as the connected GitHub App cannot push workflow files.
 
 ## Scope and honesty
 
-HarvestMate does not run a background keeper, calculate an exact pending reward amount, or split/recover rewards to holders — collected rewards stay inside the Composite by design. The catalogue comes from Montra's public API with onchain claim-mask verification and a factory-seed fallback, so a Composite created moments ago may take a refresh to appear. Harvest history covers roughly the last million blocks. A successful simulation only means the call did not revert at the time of the check.
+HarvestMate does not run a background keeper, calculate an exact pending reward amount, or split/recover rewards to holders — collected rewards stay inside the Composite by design. The catalogue comes from Montra's public API with onchain claim-mask verification and a factory-seed fallback, so a Composite created moments ago may take a refresh to appear. Harvest history comes from Montra's activity API with an onchain event scan fallback. A successful simulation only means the call did not revert at the time of the check.

@@ -2,8 +2,8 @@
 
 ## Product requirements document
 
-**Version:** 2.0  
-**Status:** Competition build  
+**Version:** 2.1  
+**Status:** Competition entry submitted 25 Dec 2026; live at https://harvestmate.vercel.app  
 **Competition:** Montra Composites competition (https://composites.montramarkets.xyz/competition)  
 **Network:** Elysium mainnet, chain ID 99901  
 **Primary demo Composite:** Bedrock  
@@ -11,7 +11,7 @@
 
 ## 1. Product summary
 
-HarvestMate is a Composite reward catalogue, inspection and harvest tool for Montra. It lists Composites discovered from the CompositeFactory, reads each one live on Elysium, and lets a user inspect any Composite's recipe, claim mask, per-share holdings and harvest history, simulate the harvest call, and finally submit a real harvest with explicit wallet approval.
+HarvestMate is a Composite reward catalogue, inspection and harvest tool for Montra. Before you create a basket, it warns which rewards you'd strand forever; for baskets that already exist, it shows what's stranded and safely collects what can still be saved. It lists every Composite from Montra's public API with claim masks verified live on Elysium (56 Composites, 28 reward-enabled, 15 stranded reward legs across 6 Composites at last check, 25 Dec 2026), ranks stranded baskets, preflights planned Composites for creators, and lets a user inspect any Composite's recipe, claim mask, per-share holdings and harvest history, simulate the harvest call, and finally submit a real harvest with explicit wallet approval.
 
 Browsing, inspection and simulation are read-only and need no wallet. Live harvest is non-custodial and user-triggered: the app never asks for a private key or token approval, re-checks the claim mask, simulates from the connected account, and only broadcasts after the user approves in their wallet.
 
@@ -145,8 +145,8 @@ Use the user's LunchDrop visual language as the design reference:
 
 ## 11. Demo script
 
-1. Open HarvestMate and enter the catalogue.
-2. Show reward-enabled Composites first; search by a reward token.
+1. Open HarvestMate: live counters, then Creator check (MONTRA switch OFF shows the stranded-forever warning) and the Stranded leaderboard.
+2. Browse reward Composites: reward-enabled first, token images/avatars; search Bedrock.
 3. Click **Inspect** on Bedrock; show the factory-verified badge, recipe, reward flags and per-share holdings.
 4. Show recent Harvested events.
 5. Click **Simulate harvest**; show per-leg and full-mask results plus the HYPE gas estimate.
@@ -157,5 +157,5 @@ Use the user's LunchDrop visual language as the design reference:
 - A passing eth_call is a preflight result, not a reward amount or a successful onchain harvest.
 - HarvestMate does not query a dedicated pending-rewards view because an exact, verified generic reward-amount interface is not part of the Composite ABI used here.
 - The catalogue comes from Montra's public API with onchain verification and a factory-seed fallback; very new Composites may take a refresh to appear.
-- Harvest history covers roughly the last million blocks.
+- Harvest history comes from Montra's activity API with an onchain event scan fallback.
 - A live harvest requires an Elysium wallet and HYPE for gas.
