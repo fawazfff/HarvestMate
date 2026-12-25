@@ -209,9 +209,6 @@ function NetworkPanel({
     <section className="network-intel">
       <div className="intel-head">
         <div>
-          <span className="eyebrow">
-            <i /> ELYSIUM PRECOMPILE READS
-          </span>
           <h2>Elysium Network Intelligence</h2>
           <p>
             Live values read directly from ArbGasInfo and ArbSys. Refreshes every 30
@@ -281,24 +278,6 @@ function NetworkPanel({
       )}
     </section>
   );
-}
-
-function CountUp({ value }: { value: number | null }) {
-  const [shown, setShown] = useState(0);
-  useEffect(() => {
-    if (value == null) return;
-    const start = performance.now();
-    const duration = 900;
-    let frame = 0;
-    const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / duration);
-      setShown(Math.round(value * (1 - Math.pow(1 - t, 3))));
-      if (t < 1) frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [value]);
-  return <>{value == null ? "—" : shown.toLocaleString()}</>;
 }
 
 export default function Home() {
@@ -704,131 +683,89 @@ export default function Home() {
             target="_blank"
             rel="noreferrer"
           >
-            Montra Composites ↗
+            Montra Composites
           </a>
         </nav>
         <section className="welcome-hero shell">
           <div className="welcome-copy">
-            <span className="eyebrow">
-              <i /> BUILT FOR MONTRA COMPOSITES
-            </span>
-            <h1>
-              See what your
-              <br />
-              <em>Composite can earn.</em>
-            </h1>
+            <h1>Which Composites can collect their rewards?</h1>
             <p>
-              A Composite is a basket of tokens. Some tokens inside pay rewards
-              to their holders, but only if the basket was set up to collect
-              them. HarvestMate checks every Composite on Elysium and shows
-              you, in plain terms, which ones can collect rewards, what one
-              share holds, and whether collecting works right now.
+              A Composite is a basket of tokens. Some tokens in the basket pay
+              rewards to holders, but the basket only collects them if that
+              token was marked when the Composite was created. Miss the mark
+              and the rewards are gone for good. The marks live onchain as a
+              claim mask, one switch per token, and they are not easy to read.
             </p>
-            <div className="live-stats" aria-label="Live catalogue statistics">
-              <div>
-                <b>
-                  <CountUp value={catalogue?.total ?? null} />
-                </b>
-                <span>Composites tracked live</span>
-              </div>
-              <div>
-                <b>
-                  <CountUp value={catalogue?.rewardEnabled ?? null} />
-                </b>
-                <span>can collect rewards</span>
-              </div>
-              <div>
-                <b>No wallet</b>
-                <span>needed to browse and test</span>
-              </div>
-            </div>
-            <button
-              className="primary welcome-cta"
-              onClick={() => {
-                setWelcome(false);
-                ensureCatalogue();
-              }}
-            >
-              Browse reward Composites <b>→</b>
-            </button>
-            <button
-              className="outline welcome-secondary"
-              onClick={() => {
-                setWelcome(false);
-                void inspect(BEDROCK);
-              }}
-            >
-              See a live example: Bedrock
-            </button>
-            <div className="welcome-points">
-              <span>
-                <b>01</b> Find a Composite that can collect rewards
-              </span>
-              <span>
-                <b>02</b> See what is inside and what one share holds
-              </span>
-              <span>
-                <b>03</b> Test the harvest free, then collect with your wallet
-              </span>
+            <p>
+              HarvestMate reads the mask for every Composite on Elysium
+              {catalogue
+                ? ` (${catalogue.total} of them right now, ${catalogue.rewardEnabled} with at least one switch on)`
+                : ""}
+              , shows what one share holds, tests whether a harvest would
+              work, and lets you run it with your own wallet. Browsing and
+              testing need no wallet.
+            </p>
+            <div className="welcome-actions">
+              <button
+                className="primary"
+                onClick={() => {
+                  setWelcome(false);
+                  ensureCatalogue();
+                }}
+              >
+                Browse the catalogue
+              </button>
+              <button
+                className="outline"
+                onClick={() => {
+                  setWelcome(false);
+                  void inspect(BEDROCK);
+                }}
+              >
+                Inspect Bedrock, a real one
+              </button>
             </div>
           </div>
-          <div className="hero-art">
-            <div className="orbit o1" />
-            <div className="orbit o2" />
-            <article className="preview">
-              <div className="preview-top">
-                <span>REWARD WATCHLIST</span>
-                <b>LIVE EXAMPLE</b>
-              </div>
-              <div className="preview-name">
-                <span>B</span>
-                <div>
-                  <strong>Bedrock</strong>
-                  <small>COMPOSITE · ELYSIUM</small>
-                </div>
-              </div>
-              <div className="preview-token glow-row">
-                <b>MONTRA</b>
-                <span>Rewards can be collected</span>
-                <i>ON</i>
-              </div>
-              <div className="preview-token dim-row">
-                <b>WHYPE</b>
-                <span>Not marked for rewards</span>
-                <i className="off">OFF</i>
-              </div>
-              <div className="preview-token dim-row">
-                <b>KNTQ</b>
-                <span>Collected rewards land here</span>
-                <i className="off">IN</i>
-              </div>
-              <div className="preview-foot">
-                <span>CLAIM MASK</span>
-                <b>0x01</b>
-              </div>
-            </article>
-            <span className="chip chip-a">Elysium · 99901</span>
-            <span className="chip chip-b">Factory-verified</span>
-          </div>
+          <figure className="ledger" aria-label="Bedrock reward switches, read from Elysium">
+            <figcaption>
+              <strong>Bedrock</strong>
+              <span>0x7868…6806 · claim mask 0x01</span>
+            </figcaption>
+            <table>
+              <thead>
+                <tr>
+                  <th>Token in the basket</th>
+                  <th>Reward switch</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>MONTRA</td>
+                  <td className="switch-on">On. Rewards collect into the basket.</td>
+                </tr>
+                <tr>
+                  <td>WHYPE</td>
+                  <td>Off. Nothing to collect.</td>
+                </tr>
+                <tr>
+                  <td>KNTQ</td>
+                  <td>Off. This is where MONTRA rewards land.</td>
+                </tr>
+              </tbody>
+            </table>
+            <p className="ledger-note">
+              One switch on out of three. That is the whole question this site
+              answers, for every Composite, before you sign anything.
+            </p>
+          </figure>
         </section>
-        <div className="marquee" aria-hidden="true">
-          <div className="marquee-track">
-            {[0, 1].map((copy) => (
-              <span key={copy}>
-                REWARD-ENABLED TOKENS ✦ CLAIM MASKS CHECKED ONCHAIN ✦
-                FACTORY-VERIFIED ✦ HARVEST SIMULATION ✦ GAS PRICED IN HYPE ✦
-                POOL DRIFT ✦ STRANDED-REWARD WARNINGS ✦&nbsp;
-              </span>
-            ))}
-          </div>
-        </div>
         <div className="welcome-foot">
           <div className="shell">
-            <b>READ FIRST, SIGN LAST</b>
-            <span>
-              Browsing, inspection and simulation need no wallet. A harvest is only
-              sent after you approve it in your wallet.
-            </span>
+            <p>
+              Read first, sign last. Nothing here sends a transaction on its
+              own. A harvest only happens after you approve it in your wallet,
+              and you pay the network fee.
+            </p>
           </div>
         </div>
       </main>
@@ -920,15 +857,12 @@ export default function Home() {
           />
           <div className="dash-head">
             <div>
-              <span className="eyebrow">
-                <i /> COMPOSITE DISCOVERY
-              </span>
               <h1>
-                Rewards catalogue<span>.</span>
+                Every Composite, and its reward switches
               </h1>
               <p>
-                Composites with reward collection enabled in their onchain
-                configuration, read live from Elysium.
+                Read live from Elysium. The count on the right is how many
+                tokens in each basket were marked to collect rewards.
               </p>
             </div>
             <a
@@ -1122,15 +1056,13 @@ export default function Home() {
             checkedAt={networkCheckedAt}
           />
           <div className="inspect-heading">
-            <span className="eyebrow">
-              <i /> LIVE COMPOSITE INSPECTOR
-            </span>
             <h1>
-              Inspect a Composite<span>.</span>
+              Inspect one Composite
             </h1>
             <p>
-              Read its recipe, verify reward settings and factory provenance, see
-              what one share holds, simulate the call, and harvest with your wallet.
+              Paste a Montra link or a contract address. You get the recipe,
+              the reward switches, what one share holds, and a free test of
+              the harvest before any wallet is involved.
             </p>
           </div>
           <form className="inspect-form" onSubmit={submit}>
@@ -1277,7 +1209,6 @@ export default function Home() {
               <div className="asset-panel">
                 <div className="panel-head">
                   <div>
-                    <span className="eyebrow">THE RECIPE</span>
                     <h3>Tokens held by this Composite</h3>
                   </div>
                   <span>{data.assets.length} ASSETS</span>
@@ -1314,7 +1245,6 @@ export default function Home() {
                 <div className="history-panel market-panel">
                   <div className="panel-head">
                     <div>
-                      <span className="eyebrow">MARKET</span>
                       <h3>Value, holders and pool drift</h3>
                     </div>
                     <span>{data.market.byMontra ? "BY MONTRA" : "COMMUNITY"}</span>
@@ -1381,7 +1311,6 @@ export default function Home() {
               <div className="history-panel">
                 <div className="panel-head">
                   <div>
-                    <span className="eyebrow">HARVEST HISTORY</span>
                     <h3>Recent Harvested events</h3>
                   </div>
                   <span>
@@ -1436,7 +1365,6 @@ export default function Home() {
 
               <div className="preflight">
                 <div>
-                  <span className="eyebrow">TRANSACTION PREFLIGHT</span>
                   <h3>Test the harvest path.</h3>
                   <p>
                     Simulate each enabled reward leg and the full harvest call before
@@ -1509,7 +1437,6 @@ export default function Home() {
               <section className="live-harvest">
                 <div className="live-harvest-head">
                   <div>
-                    <span className="eyebrow">LIVE HARVEST</span>
                     <h3>Submit harvest on Elysium</h3>
                     <p>
                       Connect your wallet, review the claim mask, then approve the
