@@ -20,3 +20,11 @@ export declare function sortCatalogueEntries<T>(
   entries: T[],
   mode: "reward" | "held" | "holders"
 ): T[];
+export declare function strandedRanking<T extends { strandedCount?: number; rewardsInsideUsd?: number; name?: string }>(entries: T[]): T[];
+export type PreflightPick = { symbol: string; paysRewards: boolean; rewardSymbol?: string | null; on: boolean };
+export declare function preflightVerdict(picks: PreflightPick[]): {
+  safe: boolean;
+  warnings: PreflightPick[];
+  recommendedMask: string;
+  recommendedHex: string;
+};

@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { driftLabel, sortCatalogueEntries } from "@/lib/harvestmate.mjs";
+import { driftLabel, preflightVerdict, sortCatalogueEntries, strandedRanking } from "@/lib/harvestmate.mjs";
 import {
   createPublicClient,
   createWalletClient,
@@ -115,6 +115,8 @@ type CatalogueEntry = {
   heldUsd: number | null;
   valuePerShareUsd: number | null;
   strandedCount: number;
+  strandedSymbols: string[];
+  rewardsInsideUsd: number;
   nameShared: boolean;
 };
 type Catalogue = {
@@ -379,9 +381,334 @@ function CountUp({ value }: { value: number | null }) {
   return <>{value == null ? "—" : shown.toLocaleString()}</>;
 }
 
+type PreflightAsset = {
+  address: string;
+  symbol: string;
+  name: string | null;
+  imageUrl: string | null;
+  paysRewards: boolean;
+  rewardSymbol: string | null;
+};
+
+function StrandedBoard({
+  catalogue,
+  loading,
+  onInspect
+}: {
+  catalogue: Catalogue | null;
+  loading: boolean;
+  onInspect: (address: string) => void;
+}) {
+  const ranked = catalogue ? strandedRanking(catalogue.composites) : [];
+  const strandedLegs = catalogue
+    ? catalogue.composites.reduce((sum, c) => sum + (c.strandedCount || 0), 0)
+    : 0;
+  const strandedComposites = catalogue
+    ? catalogue.composites.filter((c) => (c.strandedCount || 0) > 0).length
+    : 0;
+  return (
+    <section className="dashboard shell">
+      <div className="dash-head">
+        <div>
+          <span className="eyebrow">
+            <i /> STRANDED LEADERBOARD
+          </span>
+          <h1>
+            Rewards stuck for good<span>.</span>
+          </h1>
+          <p>
+            When a Composite is created, each token gets a reward switch. Leave
+            it off for a token that pays holder rewards and those rewards are
+            stranded forever. Nobody can flip the switch later.
+          </p>
+        </div>
+      </div>
+      <div className="list-meta">
+        <span>
+          <b>{catalogue ? strandedLegs : "…"}</b> stranded reward legs across{" "}
+          {catalogue ? strandedComposites : "…"} Composites
+        </span>
+        <span>{loading ? "Checking the chain…" : "Read live from Elysium"}</span>
+      </div>
+      <div className="sample-list">
+        {ranked.map((entry, i) => (
+          <article className="sample" key={entry.address}>
+            <div
+              className="sample-icon"
+              style={entry.imageUrl ? undefined : avatarStyle(entry.address)}
+            >
+              {entry.imageUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={entry.imageUrl} alt="" loading="lazy" />
+              ) : (
+                initials(entry.name || entry.symbol)
+              )}
+            </div>
+            <div className="sample-info">
+              <div className="sample-title">
+                <h2>
+                  #{i + 1} {entry.name}
+                </h2>
+                {entry.strandedCount > 0 ? (
+                  <span className="failed">
+                    ⚠ {entry.strandedCount} STRANDED LEG{entry.strandedCount === 1 ? "" : "S"}
+                  </span>
+                ) : (
+                  <span className="verified">REWARDS WAITING INSIDE</span>
+                )}
+              </div>
+              <p>
+                {entry.strandedCount > 0
+                  ? `Rewards from ${(entry.strandedSymbols || []).join(", ") || "some tokens"} can never be collected by this basket.`
+                  : "Rewards are sitting inside this basket, waiting for a harvest."}
+                {entry.rewardsInsideUsd > 0.0001
+                  ? ` About $${entry.rewardsInsideUsd.toFixed(4)} per share is waiting inside.`
+                  : ""}
+              </p>
+              <span className="address">{entry.address}</span>
+            </div>
+            <div className="sample-actions">
+              <b>
+                {entry.strandedCount}
+                <small>STRANDED LEGS</small>
+              </b>
+              <button onClick={() => onInspect(entry.address)}>Inspect →</button>
+            </div>
+          </article>
+        ))}
+        {!loading && catalogue && ranked.length === 0 && (
+          <div className="empty">
+            <p>No stranded reward legs found right now. That is good news.</p>
+          </div>
+        )}
+      </div>
+      <div className="list-note">
+        <b>PREVENT IT</b>
+        <p>
+          Creating a Composite? Run the Creator check tab before you create it.
+          It warns you which switches to leave on, while you can still change
+          them.
+        </p>
+      </div>
+    </section>
+  );
+}
+
+function CreatorPreflight({ catalogue }: { catalogue: Catalogue | null }) {
+  const [assets, setAssets] = useState<PreflightAsset[]>([]);
+  const [loadError, setLoadError] = useState("");
+  const [picks, setPicks] = useState<Array<{ asset: PreflightAsset; on: boolean }>>([]);
+  const [paste, setPaste] = useState("");
+  const [copiedMask, setCopiedMask] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/preflight-assets", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((body) => {
+        if (cancelled) return;
+        if (body.error) setLoadError(body.error);
+        else setAssets(body.assets || []);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError("Could not load the asset list. Try again.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Reward-paying tokens seen in the catalogue, beyond Montra's core list.
+  const catalogueRewardSymbols = useMemo(() => {
+    const seen = new Map<string, string | null>();
+    (catalogue?.composites || []).forEach((c) =>
+      (c.rewardTokens || []).forEach((t) => {
+        if (!seen.has(t.symbol)) seen.set(t.symbol, t.imageUrl);
+      })
+    );
+    return seen;
+  }, [catalogue]);
+
+  const verdict = preflightVerdict(
+    picks.map((p) => ({
+      symbol: p.asset.symbol,
+      paysRewards: p.asset.paysRewards,
+      rewardSymbol: p.asset.rewardSymbol,
+      on: p.on
+    }))
+  );
+
+  function addAsset(asset: PreflightAsset) {
+    setPicks((prev) =>
+      prev.some((p) => p.asset.address.toLowerCase() === asset.address.toLowerCase())
+        ? prev
+        : [...prev, { asset, on: asset.paysRewards }]
+    );
+  }
+
+  function addPasted() {
+    const address = paste.trim();
+    if (!/^0x[a-fA-F0-9]{40}$/.test(address)) return;
+    const known = assets.find(
+      (a) => a.address.toLowerCase() === address.toLowerCase()
+    );
+    addAsset(
+      known || {
+        address,
+        symbol: address.slice(0, 6) + "…" + address.slice(-4),
+        name: null,
+        imageUrl: null,
+        paysRewards: false,
+        rewardSymbol: null
+      }
+    );
+    setPaste("");
+  }
+
+  return (
+    <section className="dashboard shell">
+      <div className="dash-head">
+        <div>
+          <span className="eyebrow">
+            <i /> CREATOR PREFLIGHT
+          </span>
+          <h1>
+            Check before you create<span>.</span>
+          </h1>
+          <p>
+            Pick the tokens for your planned Composite and set their reward
+            switches. HarvestMate warns you before a switch gets locked off
+            forever.
+          </p>
+        </div>
+      </div>
+      {loadError && <div className="error">{loadError}</div>}
+      <div className="preflight-grid">
+        <div className="inspect-form">
+          <label>ADD TOKENS TO YOUR BASKET</label>
+          <div className="asset-chips">
+            {assets.map((asset) => (
+              <button
+                key={asset.address}
+                className="asset-chip"
+                onClick={() => addAsset(asset)}
+                disabled={picks.some(
+                  (p) => p.asset.address.toLowerCase() === asset.address.toLowerCase()
+                )}
+              >
+                <TokenIcon symbol={asset.symbol} imageUrl={asset.imageUrl} seed={asset.address} size={18} />
+                {asset.symbol}
+                {asset.paysRewards ? <small>pays {asset.rewardSymbol || "rewards"}</small> : null}
+              </button>
+            ))}
+          </div>
+          <div className="input-row" style={{ marginTop: 14 }}>
+            <input
+              value={paste}
+              onChange={(e) => setPaste(e.target.value)}
+              spellCheck={false}
+              placeholder="Or paste a token address 0x…"
+            />
+            <button className="primary" onClick={addPasted} disabled={!paste.trim()}>
+              Add
+            </button>
+          </div>
+          <p className="preflight-note">
+            Reward-paying tokens seen in live Composites:{" "}
+            {[...catalogueRewardSymbols.keys()].slice(0, 14).join(", ") || "loading…"}.
+            If your token pays holder rewards, its switch must be on.
+          </p>
+        </div>
+        <div className="inspect-form">
+          <label>YOUR BASKET AND SWITCHES</label>
+          {picks.length === 0 ? (
+            <p className="preflight-note">
+              Nothing picked yet. Add tokens on the left. Try MONTRA with its
+              switch off to see the warning.
+            </p>
+          ) : (
+            picks.map((pick, i) => (
+              <div className="pick-row" key={pick.asset.address}>
+                <TokenIcon symbol={pick.asset.symbol} imageUrl={pick.asset.imageUrl} seed={pick.asset.address} size={24} />
+                <div>
+                  <b>{pick.asset.symbol}</b>
+                  <small>
+                    {pick.asset.paysRewards
+                      ? `Pays holder rewards in ${pick.asset.rewardSymbol || "another token"}`
+                      : "No holder rewards known"}
+                  </small>
+                </div>
+                <button
+                  className={pick.on ? "switch-pill on" : "switch-pill"}
+                  onClick={() =>
+                    setPicks((prev) =>
+                      prev.map((p, j) => (j === i ? { ...p, on: !p.on } : p))
+                    )
+                  }
+                  aria-pressed={pick.on}
+                >
+                  {pick.on ? "ON" : "OFF"}
+                </button>
+                <button
+                  className="pick-remove"
+                  onClick={() => setPicks((prev) => prev.filter((_, j) => j !== i))}
+                  aria-label={`Remove ${pick.asset.symbol}`}
+                >
+                  ✕
+                </button>
+              </div>
+            ))
+          )}
+          {picks.length > 0 && (
+            <div className={verdict.safe ? "verdict safe" : "verdict warn"}>
+              {verdict.safe ? (
+                <p>
+                  <b>Safe to create.</b> Every token that pays rewards has its
+                  switch on. Recommended claim mask: {verdict.recommendedMask} (
+                  {verdict.recommendedHex}).
+                </p>
+              ) : (
+                <>
+                  <p>
+                    <b>Do not create it like this yet.</b>
+                  </p>
+                  {verdict.warnings.map((w) => (
+                    <p key={w.symbol}>
+                      ⚠ {w.symbol} pays holder rewards
+                      {w.rewardSymbol ? ` in ${w.rewardSymbol}` : ""}, but its
+                      switch is OFF. Those rewards will be stranded forever, and
+                      the switch is locked at creation.
+                    </p>
+                  ))}
+                  <p>
+                    Recommended claim mask: {verdict.recommendedMask} (
+                    {verdict.recommendedHex}).
+                  </p>
+                </>
+              )}
+              <button
+                className="outline"
+                onClick={() => {
+                  void navigator.clipboard
+                    ?.writeText(verdict.recommendedMask)
+                    .then(() => setCopiedMask(true))
+                    .catch(() => setCopiedMask(false));
+                }}
+              >
+                {copiedMask ? "Copied ✓" : "Copy recommended mask"}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+
 export default function Home() {
   const [welcome, setWelcome] = useState(true);
-  const [tab, setTab] = useState<"rewards" | "inspect">("rewards");
+  const [tab, setTab] = useState<"rewards" | "inspect" | "stranded" | "preflight">("rewards");
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null);
   const [catalogueError, setCatalogueError] = useState("");
   const [catalogueLoading, setCatalogueLoading] = useState(false);
@@ -960,6 +1287,30 @@ export default function Home() {
           >
             Inspector
           </button>
+          <button
+            role="tab"
+            aria-selected={tab === "stranded"}
+            className={tab === "stranded" ? "selected" : ""}
+            onClick={() => {
+              setTab("stranded");
+              setError("");
+              ensureCatalogue();
+            }}
+          >
+            Stranded
+          </button>
+          <button
+            role="tab"
+            aria-selected={tab === "preflight"}
+            className={tab === "preflight" ? "selected" : ""}
+            onClick={() => {
+              setTab("preflight");
+              setError("");
+              ensureCatalogue();
+            }}
+          >
+            Creator check
+          </button>
         </div>
         <div className="nav-right">
           <span className="network">
@@ -996,7 +1347,18 @@ export default function Home() {
         </div>
       </nav>
 
-      {tab === "rewards" ? (
+      {tab === "stranded" ? (
+        <StrandedBoard
+          catalogue={catalogue}
+          loading={catalogueLoading}
+          onInspect={(address) => {
+            setTab("inspect");
+            void inspect(address);
+          }}
+        />
+      ) : tab === "preflight" ? (
+        <CreatorPreflight catalogue={catalogue} />
+      ) : tab === "rewards" ? (
         <section className="dashboard shell">
           <NetworkPanel
             data={networkIntel}

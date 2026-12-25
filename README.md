@@ -2,27 +2,8 @@
 
 **See what your Montra Composite can earn.**
 
-[![HarvestMate: see what your Composite can earn](docs/images/social-preview.svg)](https://harvestmate.vercel.app)
-
-[![Live app](https://img.shields.io/badge/live-harvestmate.vercel.app-2868e8)](https://harvestmate.vercel.app)
-[![Montra Composites competition](https://img.shields.io/badge/Montra-Composites_competition-101b35)](https://composites.montramarkets.xyz/competition)
-[![Elysium chain 99901](https://img.shields.io/badge/Elysium-chain_99901-21a779)](https://harvestmate.vercel.app)
-[![Unit tests](https://img.shields.io/badge/unit_tests-15-536582)](#run-it-yourself)
-
 Live app: https://harvestmate.vercel.app
 Built for the [Montra Composites competition](https://composites.montramarkets.xyz/competition) on Elysium.
-
-At the last live check on 25 December 2026, the catalogue tracked **56 Composites, 28 of them reward-enabled**. Those numbers move as new Composites launch; the app reads them live rather than hard-coding them.
-
-## Judge walkthrough, about a minute
-
-No account and no wallet are needed for steps 1 to 4.
-
-1. Open https://harvestmate.vercel.app and click **Browse reward Composites**. Reward-enabled Composites come first, each claim mask verified on Elysium.
-2. Search a reward token, for example `MONTRA`, or star a Composite to watchlist it on your device.
-3. Click **See a live example: Bedrock** on the home screen, or open the [Bedrock deep link](https://harvestmate.vercel.app/?c=0x78688be7f30a2c57614ea3ac62ad48bcc8c69806). Check the factory-verified badge, the MONTRA reward flag, and what one share holds.
-4. Click **Simulate harvest**. Each reward leg and the full claim mask are tested against the live chain, with the fee estimated in HYPE from the ArbGasInfo precompile.
-5. Optional: connect a wallet on Elysium to see the live harvest panel. HarvestMate re-checks the mask and simulates from your account before your wallet is ever asked to approve. Nothing is sent automatically.
 
 ## The idea, in plain words
 
@@ -38,6 +19,8 @@ That information is hard to see at a glance. So HarvestMate answers three simple
 
 And when you are ready, it lets you run the harvest yourself, with your own wallet approving the transaction.
 
+HarvestMate stops rewards getting stranded, and rescues the ones that can still be collected. Right now there are **15 stranded reward legs across 6 Composites** (checked 25 Dec 2026), rewards those baskets can never collect because a switch was left off at creation. The **Stranded** tab ranks them. The **Creator check** tab is the prevention side: pick tokens for a planned Composite, set the switches, and get warned before a mistake gets locked in forever, with the recommended claim mask ready to copy.
+
 ## How to use it
 
 No account, no wallet needed to look around.
@@ -49,7 +32,8 @@ No account, no wallet needed to look around.
    - market value per share, holders, how far the trading pool price has drifted from share value, and warnings for **stranded rewards** that can never be collected,
    - past harvests, with the amounts that were collected.
 3. **Test.** "Simulate harvest" runs the exact harvest call against the live chain without sending anything. It checks each reward token separately and all together, and estimates the fee in HYPE.
-4. **Collect.** Connect your wallet (Elysium network), and HarvestMate re-checks the settings, re-runs the test from your account, and only then asks your wallet to approve. After it confirms, you see exactly which balances changed.
+4. **Check the stranded leaderboard** to see which baskets already lost rewards for good, or use **Creator check** before creating your own Composite.
+5. **Collect.** Connect your wallet (Elysium network), and HarvestMate re-checks the settings, re-runs the test from your account, and only then asks your wallet to approve. After it confirms, you see exactly which balances changed.
 
 You can also share any inspection as a link, for example:
 https://harvestmate.vercel.app/?c=0x78688be7f30a2c57614ea3ac62ad48bcc8c69806 (Bedrock)
@@ -63,9 +47,6 @@ https://harvestmate.vercel.app/?c=0x78688be7f30a2c57614ea3ac62ad48bcc8c69806 (Be
 - **Nothing is automatic.** HarvestMate never sends a transaction on its own. Every harvest needs your wallet's approval, and you pay the network fee.
 
 ## How it works under the hood
-
-![HarvestMate architecture: Montra API and Elysium reads feed the catalogue and inspector, simulation prices gas from ArbGasInfo, and harvest needs wallet approval](docs/images/architecture.svg)
-
 
 - **Catalogue:** Montra's public API (the same one the Composites site runs on) lists every Composite. HarvestMate then verifies each one's claim mask directly on Elysium before calling it reward-enabled. If that API is down, it falls back to a seed list extended by scanning the CompositeFactory's creation logs.
 - **Inspection:** reads the Composite contract itself: recipe (`assets()`), claim mask, balances, and per-share holdings (`previewRedeem`). Provenance comes from the factory's `isComposite()`.
@@ -104,5 +85,3 @@ Checks:
 
 - [SUBMISSION.md](SUBMISSION.md) — the competition submission write-up.
 - [PRD.md](PRD.md) — product requirements and scope.
-- [DESIGN.md](DESIGN.md) — the chosen blue design direction; read before touching UI.
-- [docs/images/social-preview.svg](docs/images/social-preview.svg) — social preview artwork (also served live as the site's Open Graph image).
