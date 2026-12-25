@@ -225,3 +225,18 @@ button:active:not(:disabled) { transform: scale(.97); }
   .nav-links .external:first-child{display:none}
   .app-nav .network{display:none}
 }
+
+/* Wallet pill menu + disconnect (keeps the former blue design) */
+.wallet-menu-wrap{position:relative}
+.wallet-pill{display:inline-flex;align-items:center;gap:7px}
+.wallet-dot{width:7px;height:7px;border-radius:50%;background:#21a779;box-shadow:0 0 0 3px #21a77920;flex:none}
+.wallet-menu{position:absolute;right:0;top:calc(100% + 8px);z-index:60;width:min(330px,calc(100vw - 32px));padding:15px;border:1px solid var(--line);border-radius:10px;background:#fff;box-shadow:0 22px 48px #193c7a24;display:grid;gap:10px;text-align:left}
+.wallet-menu small{color:#8a95a7;font:500 8px var(--mono);letter-spacing:.1em}
+.wallet-menu code{color:var(--navy);font:11px/1.55 var(--mono);overflow-wrap:anywhere}
+.wallet-menu-copy{padding:10px 12px;border:1px solid #cbd5e5;border-radius:6px;background:#fff;color:#40516e;font-size:11px;font-weight:750;text-align:left}
+.wallet-menu-copy:hover{border-color:var(--blue);color:var(--blue)}
+.wallet-menu-disconnect{padding:10px 12px;border:1px solid #f0d1ce;border-radius:6px;background:#fff6f5;color:var(--red);font-size:11px;font-weight:800;text-align:left}
+.wallet-menu-disconnect:hover{border-color:var(--red);background:#fdecea}
+.disconnect-inline{padding:9px 12px}
+.disconnect-inline:hover:not(:disabled){border-color:var(--red);color:var(--red)}
+.disconnect-inline:disabled{opacity:.5;cursor:not-allowed}

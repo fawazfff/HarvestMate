@@ -1,7 +1,12 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { driftLabel, formatGasPriceWei, preflightVerdict, sortCatalogueEntries, strandedRanking } from "@/lib/harvestmate.mjs";
+import {
+  disconnectWalletSession,
+  readWalletDisconnected,
+  writeWalletDisconnected
+} from "@/lib/wallet.mjs";
 import {
   createPublicClient,
   createWalletClient,
@@ -201,6 +206,89 @@ function Brand() {
         <path d="M6 9h7v19H6zM15 5h7v23h-7zM24 11h7v17h-7z" />
       </svg>
     </span>
+  );
+}
+
+function WalletButton({
+  address,
+  busy,
+  onConnect,
+  onDisconnect
+}: {
+  address: Address | null;
+  busy: boolean;
+  onConnect: () => void;
+  onDisconnect: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (!wrapRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  if (!address) {
+    return (
+      <button className="outline" onClick={onConnect} disabled={busy}>
+        {busy ? "Connecting…" : "Connect wallet"}
+      </button>
+    );
+  }
+
+  return (
+    <div className="wallet-menu-wrap" ref={wrapRef}>
+      <button
+        className="outline wallet-pill"
+        onClick={() => setOpen((value) => !value)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        title="Wallet options"
+      >
+        <span className="wallet-dot" aria-hidden="true" />
+        {short(address)} <span aria-hidden="true">▾</span>
+      </button>
+      {open && (
+        <div className="wallet-menu" role="menu" aria-label="Wallet options">
+          <small>CONNECTED WALLET · ELYSIUM 99901</small>
+          <code>{address}</code>
+          <button
+            className="wallet-menu-copy"
+            role="menuitem"
+            onClick={() => {
+              void navigator.clipboard
+                ?.writeText(address)
+                .then(() => setCopied(true))
+                .catch(() => setCopied(false));
+            }}
+          >
+            {copied ? "Copied ✓" : "Copy address"}
+          </button>
+          <button
+            className="wallet-menu-disconnect"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              onDisconnect();
+            }}
+          >
+            Disconnect wallet
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -756,6 +844,10 @@ export default function Home() {
   const [networkCheckedAt, setNetworkCheckedAt] = useState<string | null>(null);
   const [walletAddress, setWalletAddress] = useState<Address | null>(null);
   const [walletBusy, setWalletBusy] = useState(false);
+  // True only after an explicit Connect click in this session, so provider
+  // events cannot silently reconnect after Disconnect (persisted flag) or
+  // before the user ever asked to connect.
+  const walletOptInRef = useRef(false);
   const [txBusy, setTxBusy] = useState(false);
   const [txHash, setTxHash] = useState("");
   const [txStatus, setTxStatus] = useState("");
@@ -881,11 +973,16 @@ export default function Home() {
 
   useEffect(() => {
     if (!window.ethereum) return;
-    const handleAccounts = (accounts: unknown) =>
-      setWalletAddress(
-        Array.isArray(accounts) && accounts[0] ? (accounts[0] as Address) : null
-      );
+    const handleAccounts = (accounts: unknown) => {
+      if (!Array.isArray(accounts) || !accounts[0]) {
+        setWalletAddress(null);
+        return;
+      }
+      if (!walletOptInRef.current && readWalletDisconnected(localStorage)) return;
+      setWalletAddress(accounts[0] as Address);
+    };
     const handleChain = (chainId: unknown) => {
+      if (readWalletDisconnected(localStorage) && !walletOptInRef.current) return;
       if (chainId !== "0x1863d") {
         setTxStatus("Wallet left Elysium (99901). Switch back before harvesting.");
       }
@@ -931,6 +1028,7 @@ export default function Home() {
     }
     setWalletBusy(true);
     setTxStatus("");
+    walletOptInRef.current = true;
     try {
       const provider = window.ethereum;
       const accounts = (await provider.request({
@@ -970,15 +1068,29 @@ export default function Home() {
         chainId = await wallet.getChainId();
       }
       if (chainId !== 99901) throw new Error("Please switch your wallet to Elysium (99901).");
+      writeWalletDisconnected(localStorage, false);
       setWalletAddress(accounts[0] as Address);
       setTxStatus(
         "Wallet connected on Elysium. Harvests require a separate confirmation in your wallet."
       );
     } catch (e) {
+      walletOptInRef.current = false;
       setTxStatus(e instanceof Error ? e.message : "Wallet connection failed.");
     } finally {
       setWalletBusy(false);
     }
+  }
+
+  function disconnectWallet() {
+    walletOptInRef.current = false;
+    // Flag + state clear synchronously inside the session helper, then the
+    // eth_accounts permission is revoked best-effort in the background.
+    void disconnectWalletSession({
+      provider: window.ethereum,
+      storage: localStorage,
+      clear: () => setWalletAddress(null)
+    });
+    setTxStatus("Wallet disconnected from HarvestMate.");
   }
 
   async function executeHarvest() {
@@ -1131,6 +1243,12 @@ export default function Home() {
             harvestmate
           </a>
           <div className="nav-links">
+            <WalletButton
+              address={walletAddress}
+              busy={walletBusy}
+              onConnect={() => void connectWallet()}
+              onDisconnect={disconnectWallet}
+            />
             <a
               className="external"
               href="https://x.com/fawaztechyt_/status/2136473800946622603"
@@ -1368,26 +1486,12 @@ export default function Home() {
           <span className="network">
             <i /> ELYSIUM · 99901
           </span>
-          {walletAddress ? (
-            <button
-              className="outline"
-              onClick={() => {
-                setWalletAddress(null);
-                setTxStatus("Wallet disconnected from HarvestMate.");
-              }}
-              title="Disconnect from HarvestMate"
-            >
-              {short(walletAddress)} ✕
-            </button>
-          ) : (
-            <button
-              className="outline"
-              onClick={() => void connectWallet()}
-              disabled={walletBusy}
-            >
-              {walletBusy ? "Connecting…" : "Connect wallet"}
-            </button>
-          )}
+          <WalletButton
+            address={walletAddress}
+            busy={walletBusy}
+            onConnect={() => void connectWallet()}
+            onDisconnect={disconnectWallet}
+          />
           <a
             className="external"
             href="https://composites.montramarkets.xyz/"
@@ -2118,9 +2222,16 @@ export default function Home() {
                     </button>
                   ) : (
                     <>
-                      <span className="connected-wallet">
+                      <span className="connected-wallet" title={walletAddress}>
                         Connected: {short(walletAddress)}
                       </span>
+                      <button
+                        className="outline disconnect-inline"
+                        onClick={disconnectWallet}
+                        disabled={txBusy}
+                      >
+                        Disconnect wallet
+                      </button>
                       <button
                         className="primary"
                         onClick={() => void executeHarvest()}
