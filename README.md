@@ -1,10 +1,13 @@
 # HarvestMate
 
+![HarvestMate](docs/images/social-preview.svg)
+
 **See what your Montra Composite can earn.**
 
 Before you create a basket, HarvestMate warns which rewards you'd strand forever. For baskets that already exist, it shows what's stranded and safely collects what can still be saved.
 
-Live app: https://harvestmate.vercel.app
+Live app: https://harvestmate.vercel.app  
+Demo thread (video): https://x.com/fawaztechyt_/status/2136473800946622603  
 Built for the [Montra Composites competition](https://composites.montramarkets.xyz/competition) on Elysium.
 
 ## The idea, in plain words
@@ -21,13 +24,13 @@ That information is hard to see at a glance. So HarvestMate answers three simple
 
 And when you are ready, it lets you run the harvest yourself, with your own wallet approving the transaction.
 
-HarvestMate stops rewards getting stranded, and rescues the ones that can still be collected. Right now there are **15 stranded reward legs across 6 Composites** (checked 25 Dec 2026), rewards those baskets can never collect because a switch was left off at creation. The **Stranded** tab ranks them. The **Creator check** tab is the prevention side: pick tokens for a planned Composite, set the switches, and get warned before a mistake gets locked in forever, with the recommended claim mask ready to copy.
+HarvestMate stops rewards getting stranded, and rescues the ones that can still be collected. Of the **56 Composites** on Elysium, **28 are reward-enabled**, and there are **15 stranded reward legs across 6 Composites** (checked 25 Dec 2026), rewards those baskets can never collect because a switch was left off at creation. The **Stranded** tab ranks them. The **Creator check** tab is the prevention side: pick tokens for a planned Composite, set the switches, and get warned before a mistake gets locked in forever, with the recommended claim mask ready to copy.
 
 ## How to use it
 
 No account, no wallet needed to look around.
 
-1. **Browse.** The home screen lists every Composite on Elysium, reward-enabled ones first. Search by name or reward token, sort by reward legs, held value or holders, and star the ones you care about to keep a watchlist on your device.
+1. **Browse.** The home screen lists every Composite on Elysium, reward-enabled ones first, with token images (generated avatars where Montra has none, so nothing is a blank tile). Search by name or reward token, sort by reward legs, held value or holders, and star the ones you care about to keep a watchlist on your device. Baskets sharing a name are flagged, since names prove nothing.
 2. **Inspect.** Click any Composite (or paste a Montra link or contract address). You will see:
    - a **factory-verified** badge if Montra's CompositeFactory confirms it is real,
    - the tokens inside, which ones have reward collection switched on, current balances, and what **one share** holds,
@@ -39,6 +42,14 @@ No account, no wallet needed to look around.
 
 You can also share any inspection as a link, for example:
 https://harvestmate.vercel.app/?c=0x78688be7f30a2c57614ea3ac62ad48bcc8c69806 (Bedrock)
+
+## One-minute judge walkthrough
+
+1. Open https://harvestmate.vercel.app — live counters show 56 Composites, 28 reward-enabled.
+2. Click **Creator check**, add MONTRA, flip its switch OFF: the stranded-forever warning appears. Flip it ON for the safe verdict and recommended claim mask.
+3. Click **Stranded**: 15 stranded reward legs across 6 Composites, ranked, Hypra Top Montra first with 10.
+4. Click **Browse reward Composites**, search Bedrock, **Inspect**: factory-verified badge, MONTRA reward switch on, what one share holds, harvest history.
+5. Click **Simulate harvest**: per-leg and full results plus the gas estimate in HYPE. No wallet needed until you choose to collect.
 
 ## Good to know
 
@@ -87,3 +98,10 @@ Checks:
 
 - [SUBMISSION.md](SUBMISSION.md) — the competition submission write-up.
 - [PRD.md](PRD.md) — product requirements and scope.
+- [DESIGN.md](DESIGN.md) — the chosen blue design and its guardrails.
+
+![How HarvestMate works](docs/images/architecture.svg)
+
+## License
+
+MIT — see [LICENSE](LICENSE).
