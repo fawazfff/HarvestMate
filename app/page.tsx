@@ -292,6 +292,26 @@ function WalletButton({
   );
 }
 
+function WalletStatus({
+  status,
+  onDismiss
+}: {
+  status: string;
+  onDismiss: () => void;
+}) {
+  if (!status) return null;
+  return (
+    <div className="shell">
+      <div className="wallet-status" role="status" aria-live="polite">
+        <span>{status}</span>
+        <button type="button" onClick={onDismiss} aria-label="Dismiss wallet message">
+          ✕
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function NetworkPanel({
   data,
   loading,
@@ -1275,6 +1295,7 @@ export default function Home() {
             </a>
           </div>
         </nav>
+        <WalletStatus status={txStatus} onDismiss={() => setTxStatus("")} />
         <section className="welcome-hero shell">
           <div className="welcome-copy">
             <span className="eyebrow">
@@ -1502,6 +1523,7 @@ export default function Home() {
           </a>
         </div>
       </nav>
+      <WalletStatus status={txStatus} onDismiss={() => setTxStatus("")} />
 
       {tab === "stranded" ? (
         <StrandedBoard

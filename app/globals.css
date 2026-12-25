@@ -240,3 +240,8 @@ button:active:not(:disabled) { transform: scale(.97); }
 .disconnect-inline{padding:9px 12px}
 .disconnect-inline:hover:not(:disabled){border-color:var(--red);color:var(--red)}
 .disconnect-inline:disabled{opacity:.5;cursor:not-allowed}
+
+/* Fresh-user fix: wallet connect feedback visible outside inspector */
+.wallet-status{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:14px;padding:12px 14px;border:1px solid #c4d4f2;border-left:3px solid var(--blue);border-radius:6px;background:#edf3ff;color:#40516e;font-size:12px;line-height:1.55}
+.wallet-status button{flex:none;padding:2px 6px;border:0;background:transparent;color:#64738d;font-size:12px;font-weight:800}
+.wallet-status button:hover{color:var(--blue)}
