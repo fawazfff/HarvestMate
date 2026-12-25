@@ -95,6 +95,8 @@ type Inspection = {
       usd: number | null;
     }>;
     byMontra: boolean;
+    imageUrl: string | null;
+    tokenImages: Record<string, string>;
   } | null;
 };
 type CatalogueEntry = {
@@ -105,12 +107,15 @@ type CatalogueEntry = {
   claimMask: string;
   rewardLegCount: number;
   rewardSymbols: string[];
+  imageUrl: string | null;
+  rewardTokens: Array<{ symbol: string; imageUrl: string | null }>;
   totalSupply: string;
   totalSupplyFormatted: string;
   holders: number | null;
   heldUsd: number | null;
   valuePerShareUsd: number | null;
   strandedCount: number;
+  nameShared: boolean;
 };
 type Catalogue = {
   checkedAt: string;
@@ -158,7 +163,15 @@ function trimAmount(value: string | null, digits = 6) {
   if (value === null) return "Unavailable";
   const [whole, fraction = ""] = value.split(".");
   const trimmed = fraction.slice(0, digits).replace(/0+$/, "");
-  return trimmed ? `${whole}.${trimmed}` : whole;
+  const grouped = Number(whole).toLocaleString("en-US");
+  return trimmed ? `${grouped}.${trimmed}` : grouped;
+}
+
+function formatTinyHype(value: string) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return value;
+  if (n > 0 && n < 0.000001) return `${(n * 1e9).toFixed(2)} nanoHYPE`;
+  return `${trimAmount(value, 9)} HYPE`;
 }
 
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -243,20 +256,20 @@ function NetworkPanel({
             <div>
               <small>L2 GAS PRICE</small>
               <b>
-                {data.gas.totalGasHype} <em>HYPE / gas</em>
+                {formatTinyHype(data.gas.totalGasHype)} <em>/ gas</em>
               </b>
             </div>
             <div>
               <small>L1 CALLDATA PRICE</small>
               <b>
-                {data.gas.l1CalldataHypePerByte} <em>HYPE / byte</em>
+                {formatTinyHype(data.gas.l1CalldataHypePerByte)} <em>/ byte</em>
               </b>
             </div>
             <div>
               <small>CONGESTION COMPONENT</small>
               <b>
                 {data.gas.congestionActive
-                  ? data.gas.congestionHype + " HYPE"
+                  ? formatTinyHype(data.gas.congestionHype)
                   : "No surcharge"}
               </b>
             </div>
@@ -280,6 +293,43 @@ function NetworkPanel({
         </div>
       )}
     </section>
+  );
+}
+
+function TokenIcon({
+  symbol,
+  imageUrl,
+  size = 22
+}: {
+  symbol: string;
+  imageUrl?: string | null;
+  size?: number;
+}) {
+  const [failed, setFailed] = useState(false);
+  if (imageUrl && !failed) {
+    return (
+      // Token images come from Montra's public metadata API; plain img keeps
+      // this working for any host without next/image remote config.
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        className="token-icon"
+        src={imageUrl}
+        alt=""
+        width={size}
+        height={size}
+        loading="lazy"
+        onError={() => setFailed(true)}
+      />
+    );
+  }
+  return (
+    <span
+      className="token-icon token-icon-fallback"
+      style={{ width: size, height: size, fontSize: Math.max(9, size * 0.42) }}
+      aria-hidden="true"
+    >
+      {(symbol || "?").slice(0, 1)}
+    </span>
   );
 }
 
@@ -321,9 +371,7 @@ export default function Home() {
       return [];
     }
   });
-  const [value, setValue] = useState(
-    "https://composites.montramarkets.xyz/c/" + BEDROCK
-  );
+  const [value, setValue] = useState("");
   const [data, setData] = useState<Inspection | null>(null);
   const [history, setHistory] = useState<History | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -362,12 +410,9 @@ export default function Home() {
   const inspect = useCallback(
     async (input: string, action: "inspect" | "simulate" = "inspect", address?: string) => {
       if (action === "inspect") {
+        // Keep the previous inspection on screen until the new one loads,
+        // so a bad paste does not wipe what the user was reading.
         setLoading(true);
-        setData(null);
-        setHistory(null);
-        setTxHash("");
-        setTxStatus("");
-        setDeltas([]);
         setValue(input);
       } else {
         setSimulating(true);
@@ -375,6 +420,12 @@ export default function Home() {
       setError("");
       try {
         const result = await readComposite(input, action, address);
+        if (action === "inspect") {
+          setHistory(null);
+          setTxHash("");
+          setTxStatus("");
+          setDeltas([]);
+        }
         setData(result);
         setTab("inspect");
         setWelcome(false);
@@ -788,16 +839,23 @@ export default function Home() {
                 </div>
               </div>
               <div className="preview-token glow-row">
+                <TokenIcon
+                  symbol="MONTRA"
+                  imageUrl="https://api.montramarkets.xyz/metadata/43e7a49c-c227-4fed-a5a9-d598ffc83073/image"
+                  size={24}
+                />
                 <b>MONTRA</b>
                 <span>Rewards can be collected</span>
                 <i>ON</i>
               </div>
               <div className="preview-token dim-row">
+                <TokenIcon symbol="WHYPE" size={24} />
                 <b>WHYPE</b>
                 <span>Not marked for rewards</span>
                 <i className="off">OFF</i>
               </div>
               <div className="preview-token dim-row">
+                <TokenIcon symbol="KNTQ" size={24} />
                 <b>KNTQ</b>
                 <span>Collected rewards land here</span>
                 <i className="off">IN</i>
@@ -927,8 +985,9 @@ export default function Home() {
                 Rewards catalogue<span>.</span>
               </h1>
               <p>
-                Composites with reward collection enabled in their onchain
-                configuration, read live from Elysium.
+                {rewardOnly
+                  ? "Composites with reward collection enabled in their onchain configuration, read live from Elysium."
+                  : "Every Composite on Elysium, including ones with no reward collection, read live from the chain."}
               </p>
             </div>
             <a
@@ -1022,11 +1081,24 @@ export default function Home() {
                   style={{ animationDelay: `${Math.min(index, 12) * 45}ms` }}
                 >
                   <div className={"sample-icon" + (entry.rewardLegCount > 1 ? " purple" : "")}>
-                    {(entry.symbol || entry.name || "?").slice(0, 1)}
+                    {entry.imageUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={entry.imageUrl} alt="" loading="lazy" />
+                    ) : (
+                      (entry.symbol || entry.name || "?").slice(0, 1)
+                    )}
                   </div>
                   <div className="sample-info">
                     <div className="sample-title">
                       <h2>{entry.name}</h2>
+                      {entry.nameShared && (
+                        <span
+                          className="pending"
+                          title="Another Composite uses this name. Check the address."
+                        >
+                          ⚠ NAME SHARED
+                        </span>
+                      )}
                       <span className={entry.rewardLegCount > 0 ? "verified" : "pending"}>
                         {entry.rewardLegCount > 0
                           ? "● REWARD-ENABLED"
@@ -1046,16 +1118,31 @@ export default function Home() {
                       </button>
                     </div>
                     <p>
-                      {entry.rewardLegCount > 0
-                        ? entry.rewardSymbols.join(" · ") + " reward-enabled"
-                        : "No tokens marked for reward collection"}
+                      {entry.rewardLegCount > 0 ? (
+                        <>
+                          <span className="reward-token-icons">
+                            {(entry.rewardTokens || []).map((token: { symbol: string; imageUrl: string | null }) => (
+                              <TokenIcon
+                                key={token.symbol}
+                                symbol={token.symbol}
+                                imageUrl={token.imageUrl}
+                                size={18}
+                              />
+                            ))}
+                          </span>
+                          {entry.rewardSymbols.join(" · ") + " reward-enabled"}
+                        </>
+                      ) : (
+                        "No tokens marked for reward collection"
+                      )}
                       {" · "}
-                      {entry.assetCount} assets · supply{" "}
+                      {entry.assetCount} asset{entry.assetCount === 1 ? "" : "s"} · supply{" "}
                       {trimAmount(entry.totalSupplyFormatted, 2)} {entry.symbol}
-                      {entry.holders !== null && ` · ${entry.holders} holders`}
+                      {entry.holders !== null && ` · ${entry.holders} holder${entry.holders === 1 ? "" : "s"}`}
                       {entry.heldUsd !== null &&
                         ` · $${entry.heldUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })} held`}
                       {entry.valuePerShareUsd !== null &&
+                        entry.totalSupply !== "0" &&
                         ` · $${entry.valuePerShareUsd.toFixed(2)}/share`}
                       {entry.strandedCount > 0 &&
                         ` · ⚠ ${entry.strandedCount} stranded reward leg${entry.strandedCount === 1 ? "" : "s"}`}
@@ -1099,6 +1186,15 @@ export default function Home() {
                 <div className="empty">
                   <b>No Composites match.</b>
                   <p>Try a different search, or turn off the reward-only filter.</p>
+                  <button
+                    className="outline"
+                    onClick={() => {
+                      setSearch("");
+                      setRewardOnly(false);
+                    }}
+                  >
+                    Clear search and filters
+                  </button>
                 </div>
               )}
             </div>
@@ -1150,9 +1246,7 @@ export default function Home() {
             <div className="form-foot">
               <button
                 type="button"
-                onClick={() =>
-                  setValue("https://composites.montramarkets.xyz/c/" + BEDROCK)
-                }
+                onClick={() => void inspect(BEDROCK)}
               >
                 Use Bedrock demo
               </button>
@@ -1171,7 +1265,14 @@ export default function Home() {
             <div className="result">
               <div className="result-head">
                 <div>
-                  <span className="result-avatar">{data.symbol.slice(0, 1)}</span>
+                  <span className="result-avatar">
+                      {data.market?.imageUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={data.market.imageUrl} alt="" loading="lazy" />
+                      ) : (
+                        data.symbol.slice(0, 1)
+                      )}
+                    </span>
                   <div>
                     <h2>{data.name}</h2>
                     <small>
@@ -1286,6 +1387,11 @@ export default function Home() {
                   <div className="asset" key={asset.address}>
                     <div>
                       <small>{String(asset.index + 1).padStart(2, "0")}</small>
+                      <TokenIcon
+                        symbol={asset.symbol || "?"}
+                        imageUrl={data.market?.tokenImages?.[asset.address.toLowerCase()]}
+                        size={26}
+                      />
                       <b>{asset.symbol || short(asset.address)}</b>
                       <code>{short(asset.address)}</code>
                     </div>

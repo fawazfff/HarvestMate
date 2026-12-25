@@ -250,12 +250,15 @@ export type CatalogueEntry = {
   claimMask: string;
   rewardLegCount: number;
   rewardSymbols: string[];
+  imageUrl: string | null;
+  rewardTokens: Array<{ symbol: string; imageUrl: string | null }>;
   totalSupply: string;
   totalSupplyFormatted: string;
   holders: number | null;
   heldUsd: number | null;
   valuePerShareUsd: number | null;
   strandedCount: number;
+  nameShared: boolean;
 };
 
 export async function readCatalogueEntry(address: Address): Promise<CatalogueEntry | null> {
@@ -290,12 +293,15 @@ export async function readCatalogueEntry(address: Address): Promise<CatalogueEnt
       claimMask: claimMask.toString(),
       rewardLegCount: legIndexes.length,
       rewardSymbols,
+      imageUrl: null,
+      rewardTokens: rewardSymbols.map((symbol) => ({ symbol, imageUrl: null })),
       totalSupply: totalSupply.toString(),
       totalSupplyFormatted: formatUnits(totalSupply, Number(decimals)),
       holders: null,
       heldUsd: null,
       valuePerShareUsd: null,
-      strandedCount: 0
+      strandedCount: 0,
+      nameShared: false
     };
   } catch {
     return null;
@@ -389,7 +395,9 @@ export type MontraCatalogueCard = {
   address: string;
   name: string;
   symbol: string;
-  legs: Array<{ address: string; symbol: string }>;
+  legs: Array<{ address: string; symbol: string; imageUrl?: string | null }>;
+  imageUrl?: string | null;
+  nameShared?: boolean;
   supply: string;
   holders: number | null;
   heldUsd: number | null;
@@ -429,6 +437,9 @@ export async function enrichCatalogueCard(
     const symbolByAddress = new Map(
       (card.legs || []).map((leg) => [leg.address.toLowerCase(), leg.symbol])
     );
+    const imageByAddress = new Map(
+      (card.legs || []).map((leg) => [leg.address.toLowerCase(), leg.imageUrl ?? null])
+    );
     const rewardSymbols = await Promise.all(
       legIndexes.map(async (index) => {
         const known = symbolByAddress.get(assets[index].toLowerCase());
@@ -452,12 +463,18 @@ export async function enrichCatalogueCard(
       claimMask: claimMask.toString(),
       rewardLegCount: legIndexes.length,
       rewardSymbols,
+      imageUrl: card.imageUrl ?? null,
+      rewardTokens: legIndexes.map((index, i) => ({
+        symbol: rewardSymbols[i],
+        imageUrl: imageByAddress.get(assets[index].toLowerCase()) ?? null
+      })),
       totalSupply: card.supply || "0",
       totalSupplyFormatted: formatUnits(BigInt(card.supply || "0"), 18),
       holders: card.holders ?? null,
       heldUsd: card.heldUsd ?? null,
       valuePerShareUsd: card.value?.usd ?? null,
-      strandedCount: Array.isArray(card.stranded) ? card.stranded.length : 0
+      strandedCount: Array.isArray(card.stranded) ? card.stranded.length : 0,
+      nameShared: Boolean(card.nameShared)
     };
   } catch {
     return null;
@@ -474,6 +491,8 @@ export type MarketInfo = {
   strandedSymbols: string[];
   rewardsInside: Array<{ symbol: string; perShareFormatted: string; usd: number | null }>;
   byMontra: boolean;
+  imageUrl: string | null;
+  tokenImages: Record<string, string>;
 };
 
 /** Best-effort market enrichment from Montra's public API; null if unavailable. */
@@ -491,8 +510,9 @@ export async function fetchMarketInfo(address: Address): Promise<MarketInfo | nu
       value?: { usd?: number; change24hPct?: number } | null;
       pool?: { premiumBps?: number; depthHype?: string } | null;
       stranded?: string[];
-      recipe?: Array<{ address: string; symbol: string }>;
-      legs?: Array<{ address: string; symbol: string }>;
+      imageUrl?: string | null;
+      recipe?: Array<{ address: string; symbol: string; imageUrl?: string | null }>;
+      legs?: Array<{ address: string; symbol: string; imageUrl?: string | null }>;
       rewardsInside?: Array<{
         symbol: string;
         decimals?: number;
@@ -521,7 +541,13 @@ export async function fetchMarketInfo(address: Address): Promise<MarketInfo | nu
         perShareFormatted: formatUnits(BigInt(r.perShare || "0"), r.decimals ?? 18),
         usd: r.usd ?? null
       })),
-      byMontra: Boolean(card.byMontra)
+      byMontra: Boolean(card.byMontra),
+      imageUrl: card.imageUrl ?? null,
+      tokenImages: Object.fromEntries(
+        [...(card.recipe || []), ...(card.legs || [])]
+          .filter((leg) => leg.imageUrl)
+          .map((leg) => [leg.address.toLowerCase(), leg.imageUrl as string])
+      )
     };
   } catch {
     return null;
