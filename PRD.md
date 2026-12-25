@@ -94,15 +94,14 @@ The product focuses on making this state understandable before a user takes acti
 
 ## 6. UX and visual direction
 
-Use the user's LunchDrop visual language as the design reference:
-- Warm cream/paper base with charcoal ink.
-- Bright yellow as the main accent and restrained orange for emphasis.
-- Large left-aligned typography with a serif italic phrase.
-- Decorative orbit rings and a floating inspection card in the hero.
+Use the chosen blue design (see DESIGN.md, which is the source of truth):
+- Navy `#101b35` and blue `#2868e8` on a light blue-grey ground.
+- DM Sans for text, DM Mono for labels and numbers.
+- Gradient headline, orbit rings and a floating inspection card in the hero.
 - Small proof chips, crisp borders, and subtle entrance/float motion.
-- Compact navigation and a visible network indicator.
+- Compact navigation with all tabs reachable on mobile, and a visible network indicator.
 - Responsive mobile layout with the input as the primary action.
-- Avoid a generic analytics dashboard, excessive rounded cards, gradients, neon, fake charts, and placeholder balances.
+- Avoid a generic analytics dashboard, excessive rounded cards, neon, fake charts, and placeholder balances.
 
 ## 7. Technical approach
 

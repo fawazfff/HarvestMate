@@ -77,7 +77,7 @@ A shareable deep link opens the inspector directly: https://harvestmate.vercel.a
 - Elysium mainnet, chain ID 99901, with RPC fallback across Kinetiq, Montra and the Montra gateway.
 - CompositeFactory `0x8263e6da770ee872c48a57e934fc633f519205ab` (as published at api.montramarkets.xyz/api/config) for provenance and catalogue discovery.
 - Server-side caching and rate limiting on the inspect API; catalogue and history responses are cached briefly.
-- No database, private keys or paid API required. Unit tests cover address parsing, claim-mask mapping, gas estimation, catalogue ordering, rate limiting, preflight verdicts, stranded ranking and precompile decoding. A CI workflow (tests, lint, build) is prepared and pending manual addition via GitHub's web editor, as the connected GitHub App cannot push workflow files.
+- No database, private keys or paid API required. Unit tests cover address parsing, claim-mask mapping, gas estimation, catalogue ordering, rate limiting, preflight verdicts, stranded ranking and precompile decoding. CI runs on GitHub Actions (tests, lint, typecheck, build) via .github/workflows/ci.yml.
 
 ## Scope and honesty
 

@@ -104,7 +104,7 @@ test("sorts catalogue by held value and holders", () => {
   assert.deepEqual(sortCatalogueEntries(entries, "holders").map((e) => e.name), ["A", "B", "C"]);
 });
 
-import { preflightVerdict, strandedRanking } from "../lib/harvestmate.mjs";
+import { formatGasPriceWei, preflightVerdict, strandedRanking } from "../lib/harvestmate.mjs";
 
 test("preflight warns when a reward token switch is off", () => {
   const v = preflightVerdict([
@@ -135,4 +135,26 @@ test("stranded ranking puts most stranded legs first", () => {
     { name: "D", strandedCount: 0, rewardsInsideUsd: 0 }
   ]);
   assert.deepEqual(ranked.map((r) => r.name), ["B", "A", "C"]);
+});
+
+test("preflight never calls an unknown token safe", () => {
+  const v = preflightVerdict([
+    { symbol: "0x1234…abcd", paysRewards: false, unknown: true, on: true }
+  ]);
+  assert.equal(v.safe, false);
+  assert.equal(v.unknown.length, 1);
+  assert.equal(v.recommendedMask, "1");
+  const off = preflightVerdict([
+    { symbol: "0x1234…abcd", paysRewards: false, unknown: true, on: false }
+  ]);
+  assert.equal(off.safe, false);
+  assert.equal(off.warnings.length, 1);
+});
+
+test("gas price formats in gwei without truncating to zero", () => {
+  assert.equal(formatGasPriceWei(0n), "0 gwei");
+  assert.equal(formatGasPriceWei(100n), "0.0000001 gwei");
+  assert.equal(formatGasPriceWei(10000000n), "0.01 gwei");
+  assert.equal(formatGasPriceWei(2000000000n), "2 gwei");
+  assert.equal(formatGasPriceWei(null), null);
 });
