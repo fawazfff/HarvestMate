@@ -12,13 +12,13 @@ transaction, not a SaaS landing page.
 
 ## Tokens
 
-- Surface: `#f4f4f1` page, `#ffffff` panels, hairline borders `#ddddd6`.
-- Ink: `#1b1e1a`. Secondary text `#5c6259`.
-- One accent: harvest green `#2f6b3a`. It means exactly two things: the
-  primary action, and "reward collection is on". Nothing else gets it.
+- The blue identity is the brand and stays: navy `#101b35`, blue `#2868e8`,
+  light blue-grey ground `#f5f7fb`, white panels, hairline borders `#e3e8f1`.
+- Blue means action: primary buttons, links, the selected tab. Green
+  `#17845b` means exactly one thing: reward collection is on.
 - Signal amber `#8a6c32` only for stranded-reward warnings. Red only errors.
-- Type: IBM Plex Sans (400/500/600) for text and headings, IBM Plex Mono
-  for addresses, masks and numbers that come from the chain.
+- Type: DM Sans for text and headings, DM Mono for addresses, masks and
+  numbers that come from the chain.
 - Headings weight 550, hierarchy by size. Labels in sentence case.
 - Radius 4px. Borders, not shadows. Spacing on a 4px grid.
 
