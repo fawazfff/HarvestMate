@@ -46,10 +46,10 @@ https://harvestmate.vercel.app/?c=0x78688be7f30a2c57614ea3ac62ad48bcc8c69806 (Be
 ## One-minute judge walkthrough
 
 1. Open https://harvestmate.vercel.app — live counters show 56 Composites, 28 reward-enabled.
-2. Click **Creator check**, add MONTRA, flip its switch OFF: the stranded-forever warning appears. Flip it ON for the safe verdict and recommended claim mask.
-3. Click **Stranded**: 15 stranded reward legs across 6 Composites, ranked, Hypra Top Montra first with 10.
-4. Click **Browse reward Composites**, search Bedrock, **Inspect**: factory-verified badge, MONTRA reward switch on, what one share holds, harvest history.
-5. Click **Simulate harvest**: per-leg and full results plus the gas estimate in HYPE. No wallet needed until you choose to collect.
+2. Click **Browse reward Composites**: the catalogue opens, reward-enabled first, with the checked-at time and block. Search Bedrock and click **Inspect**: factory-verified badge, MONTRA reward switch on, what one share holds, market panel and harvest history.
+3. Click **Simulate harvest**: per-leg and full results plus the gas estimate in HYPE. No wallet needed until you choose to collect.
+4. Click **Stranded**: 15 stranded reward legs across 6 Composites, ranked, Hypra Top Montra first with 10.
+5. Click **Creator check**, add MONTRA, flip its switch OFF: the stranded-forever warning appears. Flip it ON for the safe verdict and recommended claim mask. Paste an unknown token address and it warns unknown, never safe.
 
 ## Good to know
 

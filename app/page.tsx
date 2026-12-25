@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { driftLabel, preflightVerdict, sortCatalogueEntries, strandedRanking } from "@/lib/harvestmate.mjs";
+import { driftLabel, formatGasPriceWei, preflightVerdict, sortCatalogueEntries, strandedRanking } from "@/lib/harvestmate.mjs";
 import {
   createPublicClient,
   createWalletClient,
@@ -149,10 +149,8 @@ type NetworkIntel = {
   checkedAt: string;
   gas: {
     totalGasWei: string;
-    l1CalldataHypePerByte: string;
-    baseGasHype: string;
-    congestionHype: string;
-    totalGasHype: string;
+    l1CalldataWeiPerByte: string;
+    congestionWei: string;
     congestionActive: boolean;
   };
 };
@@ -169,11 +167,10 @@ function trimAmount(value: string | null, digits = 6) {
   return trimmed ? `${grouped}.${trimmed}` : grouped;
 }
 
-function formatTinyHype(value: string) {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return value;
-  if (n > 0 && n < 0.000001) return `${(n * 1e9).toFixed(2)} nanoHYPE`;
-  return `${trimAmount(value, 9)} HYPE`;
+function checkedLabel(iso: string | null | undefined) {
+  if (!iso) return null;
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? null : `Checked ${date.toLocaleTimeString()}`;
 }
 
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -258,20 +255,20 @@ function NetworkPanel({
             <div>
               <small>L2 GAS PRICE</small>
               <b>
-                {formatTinyHype(data.gas.totalGasHype)} <em>/ gas</em>
+                {formatGasPriceWei(data.gas.totalGasWei)} <em>/ gas</em>
               </b>
             </div>
             <div>
               <small>L1 CALLDATA PRICE</small>
               <b>
-                {formatTinyHype(data.gas.l1CalldataHypePerByte)} <em>/ byte</em>
+                {formatGasPriceWei(data.gas.l1CalldataWeiPerByte)} <em>/ byte</em>
               </b>
             </div>
             <div>
               <small>CONGESTION COMPONENT</small>
               <b>
                 {data.gas.congestionActive
-                  ? formatTinyHype(data.gas.congestionHype)
+                  ? formatGasPriceWei(data.gas.congestionWei)
                   : "No surcharge"}
               </b>
             </div>
@@ -388,6 +385,7 @@ type PreflightAsset = {
   imageUrl: string | null;
   paysRewards: boolean;
   rewardSymbol: string | null;
+  unknown?: boolean;
 };
 
 function StrandedBoard({
@@ -534,6 +532,7 @@ function CreatorPreflight({ catalogue }: { catalogue: Catalogue | null }) {
       symbol: p.asset.symbol,
       paysRewards: p.asset.paysRewards,
       rewardSymbol: p.asset.rewardSymbol,
+      unknown: p.asset.unknown,
       on: p.on
     }))
   );
@@ -542,7 +541,7 @@ function CreatorPreflight({ catalogue }: { catalogue: Catalogue | null }) {
     setPicks((prev) =>
       prev.some((p) => p.asset.address.toLowerCase() === asset.address.toLowerCase())
         ? prev
-        : [...prev, { asset, on: asset.paysRewards }]
+        : [...prev, { asset, on: asset.paysRewards || Boolean(asset.unknown) }]
     );
   }
 
@@ -559,7 +558,8 @@ function CreatorPreflight({ catalogue }: { catalogue: Catalogue | null }) {
         name: null,
         imageUrl: null,
         paysRewards: false,
-        rewardSymbol: null
+        rewardSymbol: null,
+        unknown: true
       }
     );
     setPaste("");
@@ -633,9 +633,11 @@ function CreatorPreflight({ catalogue }: { catalogue: Catalogue | null }) {
                 <div>
                   <b>{pick.asset.symbol}</b>
                   <small>
-                    {pick.asset.paysRewards
-                      ? `Pays holder rewards in ${pick.asset.rewardSymbol || "another token"}`
-                      : "No holder rewards known"}
+                    {pick.asset.unknown
+                      ? "Unknown token. Reward behaviour not verified"
+                      : pick.asset.paysRewards
+                        ? `Pays holder rewards in ${pick.asset.rewardSymbol || "another token"}`
+                        : "No holder rewards known"}
                   </small>
                 </div>
                 <button
@@ -670,14 +672,28 @@ function CreatorPreflight({ catalogue }: { catalogue: Catalogue | null }) {
               ) : (
                 <>
                   <p>
-                    <b>Do not create it like this yet.</b>
+                    <b>
+                      {verdict.warnings.length > 0
+                        ? "Do not create it like this yet."
+                        : "Not verified safe yet."}
+                    </b>
                   </p>
+                  {verdict.unknown.map((w) => (
+                    <p key={w.symbol}>
+                      ⚠ {w.symbol} is unknown to HarvestMate, so we cannot say
+                      whether it pays holder rewards. This is not a safe
+                      verdict. Keep its switch ON unless you have verified it
+                      pays no rewards.
+                    </p>
+                  ))}
                   {verdict.warnings.map((w) => (
                     <p key={w.symbol}>
-                      ⚠ {w.symbol} pays holder rewards
-                      {w.rewardSymbol ? ` in ${w.rewardSymbol}` : ""}, but its
-                      switch is OFF. Those rewards will be stranded forever, and
-                      the switch is locked at creation.
+                      ⚠ {w.symbol}{" "}
+                      {w.unknown
+                        ? "is unknown and its switch is OFF. If it pays holder rewards, they will be stranded forever."
+                        : "pays holder rewards"}
+                      {!w.unknown &&
+                        `${w.rewardSymbol ? ` in ${w.rewardSymbol}` : ""}, but its switch is OFF. Those rewards will be stranded forever, and the switch is locked at creation.`}
                     </p>
                   ))}
                   <p>
@@ -971,7 +987,9 @@ export default function Home() {
     setTxHash("");
     setTxStatus("");
     setDeltas([]);
-    const balancesBefore = new Map(
+    // Fresh baseline right before signing, so deltas are not measured
+    // against a stale inspection from minutes earlier.
+    let balancesBefore = new Map(
       data.assets.map((asset) => [asset.address.toLowerCase(), asset])
     );
     try {
@@ -1007,6 +1025,14 @@ export default function Home() {
         functionName: "harvest",
         args: [currentMask]
       });
+      try {
+        const fresh = await readComposite(data.address);
+        balancesBefore = new Map(
+          fresh.assets.map((asset) => [asset.address.toLowerCase(), asset])
+        );
+      } catch {
+        // Keep the inspection baseline if the fresh read fails.
+      }
       setTxStatus("Simulation passed. Confirm the harvest transaction in your wallet.");
       const hash = await wallet.writeContract(request);
       setTxHash(hash);
@@ -1104,14 +1130,32 @@ export default function Home() {
             <Brand />
             harvestmate
           </a>
-          <a
-            className="external"
-            href="https://composites.montramarkets.xyz/"
-            target="_blank"
-            rel="noreferrer"
-          >
-            Montra Composites ↗
-          </a>
+          <div className="nav-links">
+            <a
+              className="external"
+              href="https://x.com/fawaztechyt_/status/2136473800946622603"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Demo thread on X ↗
+            </a>
+            <a
+              className="external"
+              href="https://github.com/fawazfff/HarvestMate"
+              target="_blank"
+              rel="noreferrer"
+            >
+              GitHub ↗
+            </a>
+            <a
+              className="external"
+              href="https://composites.montramarkets.xyz/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Montra Composites ↗
+            </a>
+          </div>
         </nav>
         <section className="welcome-hero shell">
           <div className="welcome-copy">
@@ -1241,6 +1285,14 @@ export default function Home() {
             <span>
               Browsing, inspection and simulation need no wallet. A harvest is only
               sent after you approve it in your wallet.
+            </span>
+            <span className="welcome-foot-links">
+              <a href="https://x.com/fawaztechyt_/status/2136473800946622603" target="_blank" rel="noreferrer">
+                Demo thread on X ↗
+              </a>
+              <a href="https://github.com/fawazfff/HarvestMate" target="_blank" rel="noreferrer">
+                GitHub ↗
+              </a>
             </span>
           </div>
         </div>
@@ -1441,7 +1493,7 @@ export default function Home() {
                   <i className="spinner" /> Checking Elysium…
                 </>
               ) : catalogue ? (
-                `BLOCK ${Number(catalogue.blockNumber).toLocaleString()}`
+                `BLOCK ${Number(catalogue.blockNumber).toLocaleString()} · ${checkedLabel(catalogue.checkedAt) || ""}`
               ) : (
                 "ONCHAIN CHECK"
               )}
@@ -1671,6 +1723,9 @@ export default function Home() {
                     <h2>{data.name}</h2>
                     <small>
                       {data.symbol} · {short(data.address)}
+                      {checkedLabel(data.inspectedAt)
+                        ? ` · ${checkedLabel(data.inspectedAt)}`
+                        : ""}
                     </small>
                   </div>
                   <span
@@ -1795,8 +1850,16 @@ export default function Home() {
                       <small>Balance held, not pending rewards</small>
                     </div>
                     <div>
-                      <b>{trimAmount(asset.perShareFormatted)}</b>
-                      <small>What one share holds</small>
+                      <b>
+                        {data.totalSupply === "0"
+                          ? "—"
+                          : trimAmount(asset.perShareFormatted)}
+                      </b>
+                      <small>
+                        {data.totalSupply === "0"
+                          ? "No shares issued yet"
+                          : "What one share holds"}
+                      </small>
                     </div>
                     <span className={asset.rewardEnabled ? "flag-on" : "flag-off"}>
                       {asset.rewardEnabled ? "REWARD ENABLED" : "NOT ENABLED"}
@@ -1818,13 +1881,18 @@ export default function Home() {
                       <span className="eyebrow">MARKET</span>
                       <h3>Value, holders and pool drift</h3>
                     </div>
-                    <span>{data.market.byMontra ? "BY MONTRA" : "COMMUNITY"}</span>
+                    <span>
+                      {data.market.byMontra ? "BY MONTRA" : "COMMUNITY"}
+                      {checkedLabel(data.inspectedAt)
+                        ? ` · ${checkedLabel(data.inspectedAt)}`
+                        : ""}
+                    </span>
                   </div>
                   <div className="metrics market-metrics">
                     <div>
                       <small>VALUE PER SHARE</small>
                       <b>
-                        {data.market.valuePerShareUsd != null
+                        {data.totalSupply !== "0" && data.market.valuePerShareUsd != null
                           ? "$" + data.market.valuePerShareUsd.toFixed(2)
                           : "—"}
                       </b>
@@ -1929,8 +1997,8 @@ export default function Home() {
                 ) : (
                   <p className="history-note">
                     {history
-                      ? "No harvests found yet. That does not mean none are waiting — run the simulation below."
-                      : "Harvest history could not be read this time."}
+                      ? `No harvests found yet${checkedLabel(history.checkedAt) ? ` (${checkedLabel(history.checkedAt)?.toLowerCase()})` : ""}. That does not mean none are waiting — run the simulation below.`
+                      : "Harvest history could not be read this time. Inspection and simulation still work."}
                   </p>
                 )}
               </div>
@@ -1945,7 +2013,7 @@ export default function Home() {
                   </p>
                   <button
                     className="primary"
-                    disabled={simulating || data.rewardLegCount === 0}
+                    disabled={simulating || data.rewardLegCount === 0 || data.maskHasExtraBits}
                     onClick={() => void inspect(value, "simulate", data.address)}
                   >
                     {simulating ? "Checking…" : "Simulate harvest →"}
@@ -1953,6 +2021,12 @@ export default function Home() {
                   {data.rewardLegCount === 0 && (
                     <p className="hint">
                       Nothing to simulate: no reward legs are enabled.
+                    </p>
+                  )}
+                  {data.maskHasExtraBits && (
+                    <p className="hint">
+                      Simulation and harvest are blocked while the claim mask
+                      sets bits beyond the asset list.
                     </p>
                   )}
                 </div>
@@ -2052,6 +2126,7 @@ export default function Home() {
                         onClick={() => void executeHarvest()}
                         disabled={
                           txBusy ||
+                          data.maskHasExtraBits ||
                           data.rewardLegCount === 0 ||
                           !data.simulation ||
                           data.simulation.aggregate.status !== "passed"
@@ -2162,6 +2237,13 @@ export default function Home() {
           </a>
           <a href="https://github.com/fawazfff/HarvestMate" target="_blank" rel="noreferrer">
             GitHub ↗
+          </a>
+          <a
+            href="https://x.com/fawaztechyt_/status/2136473800946622603"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Demo thread on X ↗
           </a>
         </div>
         <small>Live harvest tools for Montra Composites · Elysium</small>

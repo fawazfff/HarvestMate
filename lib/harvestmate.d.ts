@@ -21,10 +21,12 @@ export declare function sortCatalogueEntries<T>(
   mode: "reward" | "held" | "holders"
 ): T[];
 export declare function strandedRanking<T extends { strandedCount?: number; rewardsInsideUsd?: number; name?: string }>(entries: T[]): T[];
-export type PreflightPick = { symbol: string; paysRewards: boolean; rewardSymbol?: string | null; on: boolean };
+export type PreflightPick = { symbol: string; paysRewards: boolean; rewardSymbol?: string | null; on: boolean; unknown?: boolean };
 export declare function preflightVerdict(picks: PreflightPick[]): {
   safe: boolean;
   warnings: PreflightPick[];
+  unknown: PreflightPick[];
   recommendedMask: string;
   recommendedHex: string;
 };
+export declare function formatGasPriceWei(wei: bigint | number | string | null | undefined): string | null;

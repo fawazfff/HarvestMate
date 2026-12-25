@@ -205,3 +205,23 @@ button:active:not(:disabled) { transform: scale(.97); }
   .preflight-grid{grid-template-columns:1fr}
   .tabs{gap:12px;overflow-x:auto}
 }
+
+/* Bug-fix pass: mobile nav, landing links */
+.nav-links{display:flex;align-items:center;gap:19px}
+.welcome-foot-links{display:inline-flex;gap:18px;margin-left:auto}
+.welcome-foot-links a{color:#c5cede;font-size:12px;font-weight:700}
+.welcome-foot-links a:hover{color:#fff}
+.tabs{scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{white-space:nowrap;flex:none}
+@media(max-width:760px){
+  .app-nav{height:auto;flex-wrap:wrap;padding-block:12px 0;row-gap:4px}
+  .app-nav .tabs{order:3;width:100%;height:44px;overflow-x:auto;overflow-y:hidden;gap:18px;padding-bottom:2px;-webkit-overflow-scrolling:touch}
+  .app-nav .nav-right{margin-left:auto}
+  .nav-links{gap:12px}
+  .welcome-foot-links{margin-left:0}
+}
+@media(max-width:480px){
+  .nav-links .external:first-child{display:none}
+  .app-nav .network{display:none}
+}
