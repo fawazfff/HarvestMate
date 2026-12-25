@@ -82,3 +82,24 @@ test("rate limiter allows up to the limit per window per key", () => {
   assert.equal(allow("b", 300), true);
   assert.equal(allow("a", 1100), true);
 });
+
+import { driftLabel, sortCatalogueEntries } from "../lib/harvestmate.mjs";
+
+test("labels pool drift by premium", () => {
+  assert.equal(driftLabel(null), null);
+  assert.equal(driftLabel(38).level, "tight");
+  assert.equal(driftLabel(250).level, "premium");
+  assert.match(driftLabel(250).text, /2\.50%/);
+  assert.equal(driftLabel(-300).level, "discount");
+});
+
+test("sorts catalogue by held value and holders", () => {
+  const entries = [
+    { name: "A", rewardLegCount: 1, totalSupply: "10", heldUsd: 5, holders: 9 },
+    { name: "B", rewardLegCount: 3, totalSupply: "10", heldUsd: 50, holders: 1 },
+    { name: "C", rewardLegCount: 2, totalSupply: "10", heldUsd: null, holders: null }
+  ];
+  assert.deepEqual(sortCatalogueEntries(entries, "reward").map((e) => e.name), ["B", "C", "A"]);
+  assert.deepEqual(sortCatalogueEntries(entries, "held").map((e) => e.name), ["B", "A", "C"]);
+  assert.deepEqual(sortCatalogueEntries(entries, "holders").map((e) => e.name), ["A", "B", "C"]);
+});

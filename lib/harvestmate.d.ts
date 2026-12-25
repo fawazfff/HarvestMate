@@ -13,3 +13,10 @@ export declare function createRateLimiter(options: {
   limit: number;
   windowMs: number;
 }): (key: string, now?: number) => boolean;
+export declare function driftLabel(
+  premiumBps: number | null | undefined
+): { level: "tight" | "premium" | "discount"; text: string } | null;
+export declare function sortCatalogueEntries<T>(
+  entries: T[],
+  mode: "reward" | "held" | "holders"
+): T[];

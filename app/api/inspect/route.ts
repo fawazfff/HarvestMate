@@ -4,6 +4,8 @@ import {
   assertElysium,
   client,
   compositeAbi,
+  fetchHarvestActivity,
+  fetchMarketInfo,
   inspectComposite,
   recentHarvests
 } from "@/lib/chain";
@@ -57,7 +59,10 @@ async function handle(value: unknown, action: string) {
         headers: { "Cache-Control": "public, max-age=60" }
       });
     }
-    const history = await recentHarvests(address);
+    const activity = await fetchHarvestActivity(address);
+    const history = activity
+      ? { records: activity, source: "montra-activity", fromBlock: null, toBlock: null }
+      : { ...(await recentHarvests(address)), source: "event-logs" };
     const body = { address, chainId, ...history, checkedAt: new Date().toISOString() };
     historyCache.set(address.toLowerCase(), { at: Date.now(), body });
     return NextResponse.json(body, {
@@ -173,8 +178,10 @@ async function handle(value: unknown, action: string) {
     }
   }
 
+  const market = await fetchMarketInfo(address);
   const body = {
     ...inspection,
+    market,
     network: "Elysium",
     chainId,
     inspectedAt: new Date().toISOString(),
