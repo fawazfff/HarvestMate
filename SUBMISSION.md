@@ -14,7 +14,7 @@
 
 ## Short description
 
-HarvestMate is a reward discovery, inspection and harvest tool for Montra Composites. Its catalogue lists every Composite from Montra's public API, verifying each claim mask live on Elysium to show which tokens have reward collection enabled (28 of 56 at the 25 December 2026 check; the catalogue reads live, so totals move), with holders, held value and stranded-reward warnings. Users can search, filter and watchlist Composites, then open any of them (or paste any Composite link) in a factory-verified inspector that shows the recipe, balances, what one share holds, recent Harvested events, and a per-leg plus full-mask harvest simulation with a gas estimate priced from the ArbGasInfo precompile. Finally, users can connect a wallet, re-check the live claim mask, simulate from their own account, and explicitly approve a real `harvest(mask)` transaction. Harvests are never automatic; the user pays any network gas, and after confirmation HarvestMate shows the Composite's balance changes.
+HarvestMate stops Montra Composite rewards getting stranded, and rescues the ones that can still be collected. Montra's own site shows rewards one Composite at a time; HarvestMate works across all of them. A stranded leaderboard ranks baskets by reward legs that can never be collected (15 stranded legs across 6 Composites at last check, 25 Dec 2026), and a creator preflight warns you before you create a Composite with a reward switch locked off forever, with the recommended claim mask ready to copy. Its catalogue lists every Composite from Montra's public API, verifying each claim mask live on Elysium to show which tokens have reward collection enabled (28 of 56 at last check), with holders, held value and stranded-reward warnings. Users can search, filter and watchlist Composites, then open any of them (or paste any Composite link) in a factory-verified inspector that shows the recipe, balances, what one share holds, recent Harvested events, and a per-leg plus full-mask harvest simulation with a gas estimate priced from the ArbGasInfo precompile. Finally, users can connect a wallet, re-check the live claim mask, simulate from their own account, and explicitly approve a real `harvest(mask)` transaction. Harvests are never automatic; the user pays any network gas, and after confirmation HarvestMate shows the Composite's balance changes.
 
 ## The problem
 
@@ -57,7 +57,7 @@ These results were read from Elysium mainnet, chain ID 99901, in December 2026. 
 
 ## One-minute demo
 
-1. Open https://harvestmate.vercel.app and click **Browse reward Composites** (or **See a live example: Bedrock** to jump straight to the inspector).
+1. Open https://harvestmate.vercel.app and click **Open HarvestMate**.
 2. Show the catalogue: reward-enabled Composites first, with live claim masks. Search for a reward token.
 3. Click **Inspect** on Bedrock. Point out the factory-verified badge, the MONTRA reward flag, and the per-share column.
 4. Show the recent Harvested events.

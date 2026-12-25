@@ -258,6 +258,8 @@ export type CatalogueEntry = {
   heldUsd: number | null;
   valuePerShareUsd: number | null;
   strandedCount: number;
+  strandedSymbols: string[];
+  rewardsInsideUsd: number;
   nameShared: boolean;
 };
 
@@ -301,6 +303,8 @@ export async function readCatalogueEntry(address: Address): Promise<CatalogueEnt
       heldUsd: null,
       valuePerShareUsd: null,
       strandedCount: 0,
+      strandedSymbols: [],
+      rewardsInsideUsd: 0,
       nameShared: false
     };
   } catch {
@@ -403,6 +407,7 @@ export type MontraCatalogueCard = {
   heldUsd: number | null;
   value: { usd: number | null } | null;
   stranded: string[];
+  rewardsInside?: Array<{ usd?: number | null }>;
 };
 
 /**
@@ -474,6 +479,13 @@ export async function enrichCatalogueCard(
       heldUsd: card.heldUsd ?? null,
       valuePerShareUsd: card.value?.usd ?? null,
       strandedCount: Array.isArray(card.stranded) ? card.stranded.length : 0,
+      strandedSymbols: (card.stranded || []).map(
+        (a) => symbolByAddress.get(a.toLowerCase()) || a.slice(0, 6) + "…" + a.slice(-4)
+      ),
+      rewardsInsideUsd: (card.rewardsInside || []).reduce(
+        (sum, r) => sum + (r.usd || 0),
+        0
+      ),
       nameShared: Boolean(card.nameShared)
     };
   } catch {

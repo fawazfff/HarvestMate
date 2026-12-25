@@ -103,3 +103,36 @@ test("sorts catalogue by held value and holders", () => {
   assert.deepEqual(sortCatalogueEntries(entries, "held").map((e) => e.name), ["B", "A", "C"]);
   assert.deepEqual(sortCatalogueEntries(entries, "holders").map((e) => e.name), ["A", "B", "C"]);
 });
+
+import { preflightVerdict, strandedRanking } from "../lib/harvestmate.mjs";
+
+test("preflight warns when a reward token switch is off", () => {
+  const v = preflightVerdict([
+    { symbol: "WHYPE", paysRewards: false, on: false },
+    { symbol: "MONTRA", paysRewards: true, rewardSymbol: "KNTQ", on: false }
+  ]);
+  assert.equal(v.safe, false);
+  assert.equal(v.warnings.length, 1);
+  assert.equal(v.warnings[0].symbol, "MONTRA");
+  assert.equal(v.recommendedMask, "2");
+  assert.equal(v.recommendedHex, "0x2");
+});
+
+test("preflight safe when reward switches are on", () => {
+  const v = preflightVerdict([
+    { symbol: "MONTRA", paysRewards: true, rewardSymbol: "KNTQ", on: true },
+    { symbol: "WHYPE", paysRewards: false, on: false }
+  ]);
+  assert.equal(v.safe, true);
+  assert.equal(v.recommendedMask, "1");
+});
+
+test("stranded ranking puts most stranded legs first", () => {
+  const ranked = strandedRanking([
+    { name: "A", strandedCount: 1, rewardsInsideUsd: 0 },
+    { name: "B", strandedCount: 10, rewardsInsideUsd: 0 },
+    { name: "C", strandedCount: 0, rewardsInsideUsd: 0.5 },
+    { name: "D", strandedCount: 0, rewardsInsideUsd: 0 }
+  ]);
+  assert.deepEqual(ranked.map((r) => r.name), ["B", "A", "C"]);
+});
