@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { driftLabel, sortCatalogueEntries } from "@/lib/harvestmate.mjs";
 import {
   createPublicClient,
   createWalletClient,
@@ -80,6 +81,21 @@ type Inspection = {
   inspectedAt: string;
   simulation?: Simulation;
   verification: string;
+  market: {
+    holders: number | null;
+    heldUsd: number | null;
+    valuePerShareUsd: number | null;
+    change24hPct: number | null;
+    poolPremiumBps: number | null;
+    poolDepthHype: string | null;
+    strandedSymbols: string[];
+    rewardsInside: Array<{
+      symbol: string;
+      perShareFormatted: string;
+      usd: number | null;
+    }>;
+    byMontra: boolean;
+  } | null;
 };
 type CatalogueEntry = {
   address: string;
@@ -104,11 +120,18 @@ type Catalogue = {
   composites: CatalogueEntry[];
   note: string;
 };
-type HarvestRecord = { blockNumber: string; mask: string; transactionHash: string };
+type HarvestRecord = {
+  blockNumber: string;
+  mask: string | null;
+  transactionHash: string;
+  time?: string | null;
+  amounts?: Array<{ symbol: string; amountFormatted: string }>;
+};
 type History = {
   records: HarvestRecord[];
-  fromBlock: string;
-  toBlock: string;
+  source?: string;
+  fromBlock: string | null;
+  toBlock: string | null;
   checkedAt: string;
 };
 type NetworkIntel = {
@@ -268,6 +291,7 @@ export default function Home() {
   const [catalogueLoading, setCatalogueLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [rewardOnly, setRewardOnly] = useState(true);
+  const [sortMode, setSortMode] = useState<"reward" | "held" | "holders">("reward");
   const [watchlist, setWatchlist] = useState<string[]>(() => {
     if (typeof window === "undefined") return [];
     try {
@@ -605,7 +629,7 @@ export default function Home() {
   const visibleCatalogue = useMemo(() => {
     if (!catalogue) return [];
     const query = search.trim().toLowerCase();
-    return catalogue.composites.filter((entry) => {
+    const filtered = catalogue.composites.filter((entry) => {
       if (rewardOnly && entry.rewardLegCount === 0 && !watchlist.includes(entry.address)) {
         return false;
       }
@@ -617,7 +641,8 @@ export default function Home() {
         entry.rewardSymbols.some((symbol) => symbol.toLowerCase().includes(query))
       );
     });
-  }, [catalogue, search, rewardOnly, watchlist]);
+    return sortCatalogueEntries(filtered, sortMode);
+  }, [catalogue, search, rewardOnly, watchlist, sortMode]);
 
   const passed =
     data?.simulation?.legs.filter((leg) => leg.status === "passed").length || 0;
@@ -850,6 +875,20 @@ export default function Home() {
               />
               Reward-enabled only
             </label>
+            <label className="toggle">
+              Sort
+              <select
+                aria-label="Sort catalogue"
+                value={sortMode}
+                onChange={(event) =>
+                  setSortMode(event.target.value as "reward" | "held" | "holders")
+                }
+              >
+                <option value="reward">Reward legs</option>
+                <option value="held">Held value</option>
+                <option value="holders">Holders</option>
+              </select>
+            </label>
             <button
               className="outline"
               onClick={() => void loadCatalogue()}
@@ -1081,6 +1120,33 @@ export default function Home() {
                   >
                     {copied === "share" ? "Link copied" : "Copy share link"}
                   </button>
+                  <button
+                    onClick={() =>
+                      void copyText(
+                        [
+                          `${data.name} (${data.symbol}) on Elysium`,
+                          `Address: ${data.address}`,
+                          `Factory verified: ${data.factoryVerified === true ? "yes" : data.factoryVerified === false ? "no" : "unchecked"}`,
+                          `Claim mask: ${data.claimMask} (${data.claimMaskHex})`,
+                          `Reward-enabled: ${
+                            data.assets
+                              .filter((a) => a.rewardEnabled)
+                              .map((a) => a.symbol)
+                              .join(", ") || "none"
+                          }`,
+                          data.market?.valuePerShareUsd != null
+                            ? `Value per share: $${data.market.valuePerShareUsd.toFixed(2)}`
+                            : null,
+                          `Checked with HarvestMate: ${window.location.origin}/?c=${data.address}`
+                        ]
+                          .filter(Boolean)
+                          .join("\n"),
+                        "summary"
+                      )
+                    }
+                  >
+                    {copied === "summary" ? "Summary copied" : "Copy summary"}
+                  </button>
                   <a
                     href={"https://composites.montramarkets.xyz/c/" + data.address}
                     target="_blank"
@@ -1159,6 +1225,74 @@ export default function Home() {
                 </p>
               </div>
 
+              {data.market && (
+                <div className="history-panel market-panel">
+                  <div className="panel-head">
+                    <div>
+                      <span className="eyebrow">MARKET</span>
+                      <h3>Value, holders and pool drift</h3>
+                    </div>
+                    <span>{data.market.byMontra ? "BY MONTRA" : "COMMUNITY"}</span>
+                  </div>
+                  <div className="metrics market-metrics">
+                    <div>
+                      <small>VALUE PER SHARE</small>
+                      <b>
+                        {data.market.valuePerShareUsd != null
+                          ? "$" + data.market.valuePerShareUsd.toFixed(2)
+                          : "—"}
+                      </b>
+                      {data.market.change24hPct != null && (
+                        <small>
+                          {data.market.change24hPct >= 0 ? "+" : ""}
+                          {data.market.change24hPct.toFixed(1)}% 24h
+                        </small>
+                      )}
+                    </div>
+                    <div>
+                      <small>HELD VALUE</small>
+                      <b>
+                        {data.market.heldUsd != null
+                          ? "$" +
+                            data.market.heldUsd.toLocaleString(undefined, {
+                              maximumFractionDigits: 0
+                            })
+                          : "—"}
+                      </b>
+                    </div>
+                    <div>
+                      <small>HOLDERS</small>
+                      <b>{data.market.holders ?? "—"}</b>
+                    </div>
+                    <div>
+                      <small>POOL DRIFT</small>
+                      <b>
+                        {driftLabel(data.market.poolPremiumBps)?.text || "No pool"}
+                      </b>
+                    </div>
+                  </div>
+                  {data.market.strandedSymbols.length > 0 && (
+                    <p className="history-note">
+                      ⚠ Stranded rewards: {data.market.strandedSymbols.join(", ")}{" "}
+                      holder rewards were not marked at creation and can never be
+                      collected by this Composite.
+                    </p>
+                  )}
+                  {data.market.rewardsInside.length > 0 && (
+                    <p className="history-note">
+                      Rewards inside per share:{" "}
+                      {data.market.rewardsInside
+                        .map(
+                          (r) =>
+                            `${trimAmount(r.perShareFormatted)} ${r.symbol}` +
+                            (r.usd != null ? ` ($${r.usd.toFixed(4)})` : "")
+                        )
+                        .join(" · ")}
+                    </p>
+                  )}
+                </div>
+              )}
+
               <div className="history-panel">
                 <div className="panel-head">
                   <div>
@@ -1167,7 +1301,9 @@ export default function Home() {
                   </div>
                   <span>
                     {history
-                      ? `BLOCKS ${Number(history.fromBlock).toLocaleString()}–${Number(history.toBlock).toLocaleString()}`
+                      ? history.source === "montra-activity"
+                        ? "VIA MONTRA ACTIVITY"
+                        : `BLOCKS ${Number(history.fromBlock).toLocaleString()}–${Number(history.toBlock).toLocaleString()}`
                       : historyLoading
                         ? "SCANNING…"
                         : "UNAVAILABLE"}
@@ -1175,15 +1311,25 @@ export default function Home() {
                 </div>
                 {historyLoading ? (
                   <p className="history-note">
-                    <i className="spinner" /> Scanning recent blocks for Harvested
-                    events…
+                    <i className="spinner" /> Loading harvest history…
                   </p>
                 ) : history && history.records.length > 0 ? (
                   history.records.slice(0, 8).map((record) => (
                     <div className="leg" key={record.transactionHash}>
                       <span>
-                        Block {Number(record.blockNumber).toLocaleString()} · mask{" "}
-                        {record.mask}
+                        {record.time
+                          ? new Date(record.time).toLocaleString()
+                          : `Block ${Number(record.blockNumber).toLocaleString()}`}
+                        {record.mask ? ` · mask ${record.mask}` : ""}
+                        {record.amounts && record.amounts.length > 0
+                          ? " · collected " +
+                            record.amounts
+                              .map(
+                                (a) =>
+                                  `${trimAmount(a.amountFormatted)} ${a.symbol}`
+                              )
+                              .join(", ")
+                          : ""}
                       </span>
                       <a
                         href={"https://explorer.elysium.xyz/tx/" + record.transactionHash}
@@ -1197,7 +1343,7 @@ export default function Home() {
                 ) : (
                   <p className="history-note">
                     {history
-                      ? "No harvests in the scanned window. That does not mean none are waiting — run the simulation below."
+                      ? "No harvests found yet. That does not mean none are waiting — run the simulation below."
                       : "Harvest history could not be read this time."}
                   </p>
                 )}

@@ -463,3 +463,121 @@ export async function enrichCatalogueCard(
     return null;
   }
 }
+
+export type MarketInfo = {
+  holders: number | null;
+  heldUsd: number | null;
+  valuePerShareUsd: number | null;
+  change24hPct: number | null;
+  poolPremiumBps: number | null;
+  poolDepthHype: string | null;
+  strandedSymbols: string[];
+  rewardsInside: Array<{ symbol: string; perShareFormatted: string; usd: number | null }>;
+  byMontra: boolean;
+};
+
+/** Best-effort market enrichment from Montra's public API; null if unavailable. */
+export async function fetchMarketInfo(address: Address): Promise<MarketInfo | null> {
+  try {
+    const response = await fetch(
+      "https://api.montramarkets.xyz/api/composites/" + address.toLowerCase(),
+      { headers: { accept: "application/json" }, signal: AbortSignal.timeout(8_000) }
+    );
+    if (!response.ok) return null;
+    const card = (await response.json()) as {
+      holders?: number;
+      heldUsd?: number;
+      byMontra?: boolean;
+      value?: { usd?: number; change24hPct?: number } | null;
+      pool?: { premiumBps?: number; depthHype?: string } | null;
+      stranded?: string[];
+      recipe?: Array<{ address: string; symbol: string }>;
+      legs?: Array<{ address: string; symbol: string }>;
+      rewardsInside?: Array<{
+        symbol: string;
+        decimals?: number;
+        perShare?: string;
+        usd?: number;
+      }>;
+    };
+    const symbolByAddress = new Map(
+      [...(card.recipe || []), ...(card.legs || [])].map((leg) => [
+        leg.address.toLowerCase(),
+        leg.symbol
+      ])
+    );
+    return {
+      holders: card.holders ?? null,
+      heldUsd: card.heldUsd ?? null,
+      valuePerShareUsd: card.value?.usd ?? null,
+      change24hPct: card.value?.change24hPct ?? null,
+      poolPremiumBps: card.pool?.premiumBps ?? null,
+      poolDepthHype: card.pool?.depthHype ?? null,
+      strandedSymbols: (card.stranded || []).map(
+        (a) => symbolByAddress.get(a.toLowerCase()) || a.slice(0, 6) + "…"
+      ),
+      rewardsInside: (card.rewardsInside || []).map((r) => ({
+        symbol: r.symbol,
+        perShareFormatted: formatUnits(BigInt(r.perShare || "0"), r.decimals ?? 18),
+        usd: r.usd ?? null
+      })),
+      byMontra: Boolean(card.byMontra)
+    };
+  } catch {
+    return null;
+  }
+}
+
+export type HarvestAmount = { symbol: string; amountFormatted: string };
+export type HarvestActivityRecord = {
+  blockNumber: string;
+  mask: string | null;
+  transactionHash: string;
+  time: string | null;
+  amounts: HarvestAmount[];
+};
+
+/**
+ * Harvest history with collected amounts from Montra's activity API.
+ * Returns null when the API is unavailable so callers can fall back to
+ * scanning Harvested event logs onchain.
+ */
+export async function fetchHarvestActivity(
+  address: Address
+): Promise<HarvestActivityRecord[] | null> {
+  try {
+    const response = await fetch(
+      "https://api.montramarkets.xyz/api/composites/" +
+        address.toLowerCase() +
+        "/activity?limit=50",
+      { headers: { accept: "application/json" }, signal: AbortSignal.timeout(8_000) }
+    );
+    if (!response.ok) return null;
+    const json = (await response.json()) as {
+      activity?: Array<{
+        kind: string;
+        block: number;
+        t?: number;
+        txHash: string;
+        amounts?: Array<{ symbol: string; decimals?: number; amount: string }>;
+      }>;
+    };
+    if (!Array.isArray(json.activity)) return null;
+    return json.activity
+      .filter((entry) => entry.kind === "harvest")
+      .map((entry) => ({
+        blockNumber: String(entry.block),
+        mask: null,
+        transactionHash: entry.txHash,
+        time: entry.t ? new Date(entry.t).toISOString() : null,
+        amounts: (entry.amounts || [])
+          .filter((a) => BigInt(a.amount || "0") > 0n)
+          .map((a) => ({
+            symbol: a.symbol,
+            amountFormatted: formatUnits(BigInt(a.amount), a.decimals ?? 18)
+          }))
+      }));
+  } catch {
+    return null;
+  }
+}

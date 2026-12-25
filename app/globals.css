@@ -35,3 +35,14 @@
 .delta-box>b{color:#207a56;font-size:11px}
 .intel-status.stale{background:#fff8e9;color:#8a6c32}
 @media(max-width:600px){.metrics{grid-template-columns:repeat(2,1fr)}.metrics>div:nth-child(2){border-right:0}.metrics>div:nth-child(-n+2){border-bottom:1px solid var(--line)}.asset{grid-template-columns:1fr auto}.asset>div:nth-child(3){grid-column:1;padding-left:25px}.history-panel{padding:16px 12px}.catalogue-tools{align-items:stretch;flex-direction:column}.result-links{flex-wrap:wrap}}
+
+.market-panel { margin-top: 18px; }
+.market-metrics b { font-size: 1rem; line-height: 1.35; }
+.catalogue-tools select {
+  margin-left: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line, #2a2f3a);
+  background: transparent;
+  color: inherit;
+}
