@@ -543,7 +543,7 @@ export default function Home() {
         Array.isArray(accounts) && accounts[0] ? (accounts[0] as Address) : null
       );
     const handleChain = (chainId: unknown) => {
-      if (chainId !== "0x1869d") {
+      if (chainId !== "0x1863d") {
         setTxStatus("Wallet left Elysium (99901). Switch back before harvesting.");
       }
     };
@@ -600,7 +600,7 @@ export default function Home() {
         try {
           await provider.request({
             method: "wallet_switchEthereumChain",
-            params: [{ chainId: "0x1869d" }]
+            params: [{ chainId: "0x1863d" }]
           });
         } catch (switchError) {
           const code = (switchError as { code?: number })?.code;
@@ -609,7 +609,7 @@ export default function Home() {
             method: "wallet_addEthereumChain",
             params: [
               {
-                chainId: "0x1869d",
+                chainId: "0x1863d",
                 chainName: "Elysium",
                 nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 },
                 rpcUrls: ["https://rpc.elysium.kinetiq.xyz"],
@@ -621,7 +621,7 @@ export default function Home() {
           // Explicitly request the switch, then verify the active chain below.
           await provider.request({
             method: "wallet_switchEthereumChain",
-            params: [{ chainId: "0x1869d" }]
+            params: [{ chainId: "0x1863d" }]
           });
         }
         chainId = await wallet.getChainId();
