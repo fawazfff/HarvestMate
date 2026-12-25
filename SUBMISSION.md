@@ -1,5 +1,7 @@
 # HarvestMate · Composites competition submission
 
+Before you create a basket, HarvestMate warns which rewards you'd strand forever. For baskets that already exist, it shows what's stranded and safely collects what can still be saved.
+
 ## Project
 
 **Name:** HarvestMate

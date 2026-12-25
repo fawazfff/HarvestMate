@@ -2,6 +2,8 @@
 
 **See what your Montra Composite can earn.**
 
+Before you create a basket, HarvestMate warns which rewards you'd strand forever. For baskets that already exist, it shows what's stranded and safely collects what can still be saved.
+
 Live app: https://harvestmate.vercel.app
 Built for the [Montra Composites competition](https://composites.montramarkets.xyz/competition) on Elysium.
 
