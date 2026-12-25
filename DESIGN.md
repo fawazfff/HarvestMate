@@ -2,43 +2,31 @@
 
 Read this before touching any UI.
 
-**What this is:** a ledger of reward switches. HarvestMate lists every Montra
-Composite on Elysium and shows, from the chain itself, which tokens inside
-each basket were marked to collect holder rewards, and whether collecting
-works right now.
+**The chosen design is the blue one** (landing/motion v4): navy `#101b35`,
+blue `#2868e8`, light blue-grey ground, DM Sans/Mono, gradient headline,
+tilted Bedrock preview card with orbits and chips, live counters, marquee,
+navy footer band. Fawaz picked this design explicitly. Do not flatten it
+into a generic ledger or swap the palette/type without him asking.
 
-**Character:** quiet, exact, dry. A tool a person checks before signing a
-transaction, not a SaaS landing page.
+**What the site is:** every Montra Composite on Elysium, checked live.
+Which tokens in each basket were marked to collect holder rewards (the
+claim mask), what one share holds, whether a harvest would work, and a
+wallet-approved harvest when the user is ready.
 
-## Tokens
+## Anti-slop guardrails that keep the design honest
 
-- The blue identity is the brand and stays: navy `#101b35`, blue `#2868e8`,
-  light blue-grey ground `#f5f7fb`, white panels, hairline borders `#e3e8f1`.
-- Blue means action: primary buttons, links, the selected tab. Green
-  `#17845b` means exactly one thing: reward collection is on.
-- Signal amber `#8a6c32` only for stranded-reward warnings. Red only errors.
-- Type: DM Sans for text and headings, DM Mono for addresses, masks and
-  numbers that come from the chain.
-- Headings weight 550, hierarchy by size. Labels in sentence case.
-- Radius 4px. Borders, not shadows. Spacing on a 4px grid.
+The look is chosen; the slop rules apply to content and craft:
 
-## Banned (the AI defaults)
-
-- Gradients anywhere, including gradient text. Glows, blurred blobs, orbits.
-- Marquees, floating chips, shine sweeps, tilted preview cards.
-- Uppercase mono eyebrow labels above every heading.
-- Big-number stat treatments. Numbers go in sentences, with their source.
-- Identical rounded cards for everything. Lists are rows with hairlines;
-  a panel only where the content is one object.
-- Letter tiles / icon squares as decoration. Emoji as icons.
-- Motion on every section. One quiet moment: rows settling in. Motion
-  answers an action (hover, press, loading), nothing loops for decoration.
-- Hype copy: seamless, supercharge, unlock, elevate, "built for" badges.
-  Say what the thing does, for whom, with the product's own words:
-  Composite, claim mask, harvest, stranded.
-
-## The one memorable element
-
-The landing page shows a real Composite's ledger, not a mockup: Bedrock's
-actual tokens with their reward switches on or off, read the same way the
-inspector reads them. If a visual could belong to any other product, cut it.
+- **Real numbers only.** Counters come from the live catalogue. No invented
+  stats, testimonials, logos or proof.
+- **Real example.** The preview card shows Bedrock's actual tokens and
+  reward switches, not a mockup of a product that does not exist.
+- **Specific copy.** Say what the thing does in the product's own words:
+  Composite, claim mask, harvest, stranded. No seamless, supercharge,
+  unlock, elevate.
+- **Everything works.** Every button and link does what it says. Check the
+  render at desktop and phone widths before shipping UI changes.
+- **Motion respects the user.** Entrance, float and marquee stay, and
+  `prefers-reduced-motion` turns them down.
+- **Colour means something.** Blue is action, green is reward-on, amber is
+  a stranded-reward warning, red is an error.
