@@ -19,3 +19,16 @@ export declare function disconnectWalletSession(options?: {
   storage?: Pick<Storage, "setItem" | "removeItem"> | null;
   clear?: () => void;
 }): Promise<boolean>;
+export declare const ELYSIUM_CHAIN_ID: number;
+export declare const ELYSIUM_CHAIN_HEX: string;
+export declare const ELYSIUM_CHAIN_PARAMS: {
+  chainId: string;
+  chainName: string;
+  nativeCurrency: { name: string; symbol: string; decimals: number };
+  rpcUrls: string[];
+  blockExplorerUrls: string[];
+};
+export declare function ensureElysiumChain(
+  provider: { request: (args: { method: string; params?: unknown }) => Promise<unknown> },
+  getChainId: () => Promise<number>
+): Promise<number>;

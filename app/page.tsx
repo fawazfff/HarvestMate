@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "re
 import { driftLabel, formatGasPriceWei, preflightVerdict, sortCatalogueEntries, strandedRanking } from "@/lib/harvestmate.mjs";
 import {
   disconnectWalletSession,
+  ensureElysiumChain,
   readWalletDisconnected,
   writeWalletDisconnected
 } from "@/lib/wallet.mjs";
@@ -1003,8 +1004,19 @@ export default function Home() {
     };
     const handleChain = (chainId: unknown) => {
       if (readWalletDisconnected(localStorage) && !walletOptInRef.current) return;
-      if (chainId !== "0x1863d") {
-        setTxStatus("Wallet left Elysium (99901). Switch back before harvesting.");
+      if (chainId !== "0x1863d" && walletOptInRef.current && window.ethereum) {
+        const provider = window.ethereum;
+        const wallet = createWalletClient({ chain: ELYSIUM, transport: custom(provider) });
+        setTxStatus("Wallet left Elysium (99901). Approve the switch back to keep harvesting.");
+        void ensureElysiumChain(provider, () => wallet.getChainId())
+          .then(() => setTxStatus("Wallet back on Elysium (99901)."))
+          .catch((e) =>
+            setTxStatus(
+              e instanceof Error
+                ? e.message
+                : "Wallet left Elysium (99901). Switch back before harvesting."
+            )
+          );
       }
     };
     window.ethereum.on?.("accountsChanged", handleAccounts);
@@ -1056,38 +1068,8 @@ export default function Home() {
       })) as string[];
       if (!accounts?.[0]) throw new Error("Wallet returned no account.");
       const wallet = createWalletClient({ chain: ELYSIUM, transport: custom(provider) });
-      let chainId = await wallet.getChainId();
-      if (chainId !== 99901) {
-        try {
-          await provider.request({
-            method: "wallet_switchEthereumChain",
-            params: [{ chainId: "0x1863d" }]
-          });
-        } catch (switchError) {
-          const code = (switchError as { code?: number })?.code;
-          if (code !== 4902) throw switchError;
-          await provider.request({
-            method: "wallet_addEthereumChain",
-            params: [
-              {
-                chainId: "0x1863d",
-                chainName: "Elysium",
-                nativeCurrency: { name: "HYPE", symbol: "HYPE", decimals: 18 },
-                rpcUrls: ["https://rpc.elysium.kinetiq.xyz"],
-                blockExplorerUrls: ["https://explorer.elysium.xyz"]
-              }
-            ]
-          });
-          // Adding a chain does not guarantee the wallet switches to it.
-          // Explicitly request the switch, then verify the active chain below.
-          await provider.request({
-            method: "wallet_switchEthereumChain",
-            params: [{ chainId: "0x1863d" }]
-          });
-        }
-        chainId = await wallet.getChainId();
-      }
-      if (chainId !== 99901) throw new Error("Please switch your wallet to Elysium (99901).");
+      // Wrong chain: prompt switch to Elysium, add it first if unknown.
+      await ensureElysiumChain(provider, () => wallet.getChainId());
       writeWalletDisconnected(localStorage, false);
       setWalletAddress(accounts[0] as Address);
       setTxStatus(
@@ -1095,6 +1077,10 @@ export default function Home() {
       );
     } catch (e) {
       walletOptInRef.current = false;
+      // A rejected switch/add must not leave a silent reconnect behind:
+      // eth_requestAccounts may already have granted permission.
+      writeWalletDisconnected(localStorage, true);
+      setWalletAddress(null);
       setTxStatus(e instanceof Error ? e.message : "Wallet connection failed.");
     } finally {
       setWalletBusy(false);
@@ -1135,8 +1121,7 @@ export default function Home() {
         chain: ELYSIUM,
         transport: http(ELYSIUM.rpcUrls.default.http[0])
       });
-      const chainId = await wallet.getChainId();
-      if (chainId !== 99901) throw new Error("Wallet is no longer on Elysium.");
+      await ensureElysiumChain(provider, () => wallet.getChainId());
       const currentMask = await publicClient.readContract({
         address: data.address as Address,
         abi: COMPOSITE_ABI,
