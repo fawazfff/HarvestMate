@@ -606,6 +606,7 @@ function CreatorPreflight({ catalogue }: { catalogue: Catalogue | null }) {
   const [loadError, setLoadError] = useState("");
   const [picks, setPicks] = useState<Array<{ asset: PreflightAsset; on: boolean }>>([]);
   const [paste, setPaste] = useState("");
+  const [pasteError, setPasteError] = useState("");
   const [copiedMask, setCopiedMask] = useState(false);
 
   useEffect(() => {
@@ -656,7 +657,11 @@ function CreatorPreflight({ catalogue }: { catalogue: Catalogue | null }) {
 
   function addPasted() {
     const address = paste.trim();
-    if (!/^0x[a-fA-F0-9]{40}$/.test(address)) return;
+    if (!/^0x[a-fA-F0-9]{40}$/.test(address)) {
+      setPasteError("Paste a full token address: 0x followed by 40 characters.");
+      return;
+    }
+    setPasteError("");
     const known = assets.find(
       (a) => a.address.toLowerCase() === address.toLowerCase()
     );
@@ -714,7 +719,13 @@ function CreatorPreflight({ catalogue }: { catalogue: Catalogue | null }) {
           <div className="input-row" style={{ marginTop: 14 }}>
             <input
               value={paste}
-              onChange={(e) => setPaste(e.target.value)}
+              onChange={(e) => {
+                setPaste(e.target.value);
+                setPasteError("");
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") addPasted();
+              }}
               spellCheck={false}
               placeholder="Or paste a token address 0x…"
             />
@@ -722,6 +733,7 @@ function CreatorPreflight({ catalogue }: { catalogue: Catalogue | null }) {
               Add
             </button>
           </div>
+          {pasteError && <p className="preflight-note">{pasteError}</p>}
           <p className="preflight-note">
             Reward-paying tokens seen in live Composites:{" "}
             {[...catalogueRewardSymbols.keys()].slice(0, 14).join(", ") || "loading…"}.
@@ -1193,8 +1205,18 @@ export default function Home() {
         // The transaction is confirmed either way; deltas are a bonus.
       }
     } catch (e) {
+      // Never dump a raw viem/RPC error wall on the user.
+      const raw = e instanceof Error ? e.message : "";
       setTxStatus(
-        e instanceof Error ? e.message : "Harvest transaction failed or was rejected."
+        /user rejected|rejected the request/i.test(raw)
+          ? "Harvest cancelled in your wallet. Nothing was sent."
+          : /claim mask changed|no reward-enabled harvest legs/i.test(raw)
+            ? raw
+            : /revert/i.test(raw)
+              ? "The harvest reverted in simulation on Elysium, so nothing was sent. Inspect the Composite again before retrying."
+              : /http request failed|fetch|network|timeout|bad gateway/i.test(raw)
+                ? "Could not reach Elysium to check the harvest. Nothing was sent. Try again in a moment."
+                : "Harvest failed or was rejected. Nothing was sent unless your wallet shows a transaction."
       );
     } finally {
       setTxBusy(false);
