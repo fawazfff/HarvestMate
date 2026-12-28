@@ -190,7 +190,7 @@ async function handle(value: unknown, action: string) {
       inspection.factoryVerified === true
         ? "Verified: Montra's CompositeFactory confirms this address is one of its Composites."
         : inspection.factoryVerified === false
-          ? "Warning: Montra's CompositeFactory does not recognise this address. It exposes a Composite-like interface, but names prove nothing — check the address before trusting it."
+          ? "Warning: Montra's CompositeFactory does not recognise this address. It exposes a Composite-like interface, but names prove nothing, so check the address before trusting it."
           : "Composite-compatible contract interface read on Elysium. Factory provenance could not be checked this time."
   };
 

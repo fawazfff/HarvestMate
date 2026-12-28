@@ -176,7 +176,7 @@ function trimAmount(value: string | null, digits = 6) {
 function checkedLabel(iso: string | null | undefined) {
   if (!iso) return null;
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? null : `Checked ${date.toLocaleTimeString()}`;
+  return Number.isNaN(date.getTime()) ? null : `checked ${date.toLocaleTimeString()}`;
 }
 
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -263,7 +263,7 @@ function WalletButton({
       </button>
       {open && (
         <div className="wallet-menu" role="menu" aria-label="Wallet options">
-          <small>CONNECTED WALLET · ELYSIUM 99901</small>
+          <small>CONNECTED WALLET ON ELYSIUM (99901)</small>
           <code>{address}</code>
           <button
             className="wallet-menu-copy"
@@ -331,7 +331,7 @@ function NetworkPanel({
       <div className="intel-head">
         <div>
           <span className="eyebrow">
-            <i /> ELYSIUM PRECOMPILE READS
+            ELYSIUM PRECOMPILE READS
           </span>
           <h2>Elysium Network Intelligence</h2>
           <p>
@@ -346,12 +346,12 @@ function NetworkPanel({
           }
         >
           {stale
-            ? "● STALE DATA"
+            ? "STALE DATA"
             : data
-              ? "● VERIFIED"
+              ? "VERIFIED"
               : loading
-                ? "◌ CHECKING"
-                : "● UNAVAILABLE"}
+                ? "CHECKING"
+                : "UNAVAILABLE"}
         </span>
       </div>
       {data ? (
@@ -364,13 +364,13 @@ function NetworkPanel({
             <div>
               <small>L2 GAS PRICE</small>
               <b>
-                {formatGasPriceWei(data.gas.totalGasWei)} <em>/ gas</em>
+                {formatGasPriceWei(data.gas.totalGasWei)} <span className="unit">/ gas</span>
               </b>
             </div>
             <div>
               <small>L1 CALLDATA PRICE</small>
               <b>
-                {formatGasPriceWei(data.gas.l1CalldataWeiPerByte)} <em>/ byte</em>
+                {formatGasPriceWei(data.gas.l1CalldataWeiPerByte)} <span className="unit">/ byte</span>
               </b>
             </div>
             <div>
@@ -387,7 +387,7 @@ function NetworkPanel({
               {data.gas.congestionActive
                 ? "Congestion component is present"
                 : "No congestion surcharge reported"}
-              {stale ? " · Refresh failed, showing last successful read" : ""}
+              {stale ? "; refresh failed, showing the last successful read" : ""}
             </span>
             <span>Updated {time}</span>
           </div>
@@ -518,7 +518,7 @@ function StrandedBoard({
       <div className="dash-head">
         <div>
           <span className="eyebrow">
-            <i /> STRANDED LEADERBOARD
+            STRANDED LEADERBOARD
           </span>
           <h1>
             Rewards stuck for good<span>.</span>
@@ -579,7 +579,7 @@ function StrandedBoard({
                 {entry.strandedCount}
                 <small>STRANDED LEGS</small>
               </b>
-              <button onClick={() => onInspect(entry.address)}>Inspect →</button>
+              <button onClick={() => onInspect(entry.address)}>Inspect</button>
             </div>
           </article>
         ))}
@@ -684,7 +684,7 @@ function CreatorPreflight({ catalogue }: { catalogue: Catalogue | null }) {
       <div className="dash-head">
         <div>
           <span className="eyebrow">
-            <i /> CREATOR PREFLIGHT
+            CREATOR PREFLIGHT
           </span>
           <h1>
             Check before you create<span>.</span>
@@ -1282,7 +1282,7 @@ export default function Home() {
               target="_blank"
               rel="noreferrer"
             >
-              Demo thread on X ↗
+              Demo thread on X
             </a>
             <a
               className="external"
@@ -1290,7 +1290,7 @@ export default function Home() {
               target="_blank"
               rel="noreferrer"
             >
-              GitHub ↗
+              GitHub
             </a>
             <a
               className="external"
@@ -1298,20 +1298,17 @@ export default function Home() {
               target="_blank"
               rel="noreferrer"
             >
-              Montra Composites ↗
+              Montra Composites
             </a>
           </div>
         </nav>
         <WalletStatus status={txStatus} onDismiss={() => setTxStatus("")} />
         <section className="welcome-hero shell">
           <div className="welcome-copy">
-            <span className="eyebrow">
-              <i /> BUILT FOR MONTRA COMPOSITES
-            </span>
             <h1>
               See what your
               <br />
-              <em>Composite can earn.</em>
+              <span className="headline-accent">Composite can earn.</span>
             </h1>
             <p>
               A Composite is a basket of tokens. Some tokens inside pay rewards
@@ -1345,7 +1342,7 @@ export default function Home() {
                 ensureCatalogue();
               }}
             >
-              Browse reward Composites <b>→</b>
+              Browse reward Composites
             </button>
             <button
               className="outline welcome-secondary"
@@ -1354,17 +1351,17 @@ export default function Home() {
                 void inspect(BEDROCK);
               }}
             >
-              See a live example: Bedrock
+              See Bedrock, a real basket
             </button>
             <div className="welcome-points">
               <span>
-                <b>01</b> Find a Composite that can collect rewards
+                <b>Find</b> a Composite that can collect rewards
               </span>
               <span>
-                <b>02</b> See what is inside and what one share holds
+                <b>See</b> what is inside and what one share holds
               </span>
               <span>
-                <b>03</b> Test the harvest free, then collect with your wallet
+                <b>Test</b> the harvest free, then collect with your wallet
               </span>
             </div>
           </div>
@@ -1374,13 +1371,13 @@ export default function Home() {
             <article className="preview">
               <div className="preview-top">
                 <span>REWARD WATCHLIST</span>
-                <b>LIVE EXAMPLE</b>
+                <b>ON ELYSIUM</b>
               </div>
               <div className="preview-name">
                 <span>B</span>
                 <div>
                   <strong>Bedrock</strong>
-                  <small>COMPOSITE · ELYSIUM</small>
+                  <small>COMPOSITE ON ELYSIUM</small>
                 </div>
               </div>
               <div className="preview-token glow-row">
@@ -1410,7 +1407,7 @@ export default function Home() {
                 <b>0x01</b>
               </div>
             </article>
-            <span className="chip chip-a">Elysium · 99901</span>
+            <span className="chip chip-a">Elysium chain 99901</span>
             <span className="chip chip-b">Factory-verified</span>
           </div>
         </section>
@@ -1418,26 +1415,26 @@ export default function Home() {
           <div className="marquee-track">
             {[0, 1].map((copy) => (
               <span key={copy}>
-                REWARD-ENABLED TOKENS ✦ CLAIM MASKS CHECKED ONCHAIN ✦
-                FACTORY-VERIFIED ✦ HARVEST SIMULATION ✦ GAS PRICED IN HYPE ✦
-                POOL DRIFT ✦ STRANDED-REWARD WARNINGS ✦&nbsp;
+                REWARD-ENABLED TOKENS, CLAIM MASKS CHECKED ONCHAIN,
+                FACTORY-VERIFIED, HARVEST SIMULATION, GAS PRICED IN HYPE,
+                POOL DRIFT, STRANDED-REWARD WARNINGS.&nbsp;
               </span>
             ))}
           </div>
         </div>
         <div className="welcome-foot">
           <div className="shell">
-            <b>READ FIRST, SIGN LAST</b>
+            <b>Wallet optional</b>
             <span>
               Browsing, inspection and simulation need no wallet. A harvest is only
               sent after you approve it in your wallet.
             </span>
             <span className="welcome-foot-links">
               <a href="https://x.com/fawaztechyt_/status/2136473800946622603" target="_blank" rel="noreferrer">
-                Demo thread on X ↗
+                Demo thread on X
               </a>
               <a href="https://github.com/fawazfff/HarvestMate" target="_blank" rel="noreferrer">
-                GitHub ↗
+                GitHub
               </a>
             </span>
           </div>
@@ -1512,7 +1509,7 @@ export default function Home() {
         </div>
         <div className="nav-right">
           <span className="network">
-            <i /> ELYSIUM · 99901
+            <i /> ELYSIUM 99901
           </span>
           <WalletButton
             address={walletAddress}
@@ -1526,7 +1523,7 @@ export default function Home() {
             target="_blank"
             rel="noreferrer"
           >
-            Montra ↗
+            Montra
           </a>
         </div>
       </nav>
@@ -1553,9 +1550,6 @@ export default function Home() {
           />
           <div className="dash-head">
             <div>
-              <span className="eyebrow">
-                <i /> COMPOSITE DISCOVERY
-              </span>
               <h1>
                 Rewards catalogue<span>.</span>
               </h1>
@@ -1571,7 +1565,7 @@ export default function Home() {
               target="_blank"
               rel="noreferrer"
             >
-              Explore on Montra ↗
+              Explore on Montra
             </a>
           </div>
 
@@ -1617,7 +1611,7 @@ export default function Home() {
             <div>
               <b>{catalogue ? visibleCatalogue.length : "—"}</b>
               {catalogue
-                ? `of ${catalogue.total} Composites · ${catalogue.rewardEnabled} reward-enabled`
+                ? `of ${catalogue.total} Composites, ${catalogue.rewardEnabled} reward-enabled`
                 : "Composites"}
             </div>
             <span>
@@ -1626,7 +1620,7 @@ export default function Home() {
                   <i className="spinner" /> Checking Elysium…
                 </>
               ) : catalogue ? (
-                `BLOCK ${Number(catalogue.blockNumber).toLocaleString()} · ${checkedLabel(catalogue.checkedAt) || ""}`
+                `BLOCK ${Number(catalogue.blockNumber).toLocaleString()}, ${checkedLabel(catalogue.checkedAt) || ""}`
               ) : (
                 "ONCHAIN CHECK"
               )}
@@ -1679,8 +1673,8 @@ export default function Home() {
                       )}
                       <span className={entry.rewardLegCount > 0 ? "verified" : "pending"}>
                         {entry.rewardLegCount > 0
-                          ? "● REWARD-ENABLED"
-                          : "○ NO REWARD LEGS"}
+                          ? "REWARD-ENABLED"
+                          : "NO REWARD LEGS"}
                       </span>
                       <button
                         className="watch-button"
@@ -1709,22 +1703,22 @@ export default function Home() {
                               />
                             ))}
                           </span>
-                          {entry.rewardSymbols.join(" · ") + " reward-enabled"}
+                          {entry.rewardSymbols.join(", ") + " reward-enabled"}
                         </>
                       ) : (
                         "No tokens marked for reward collection"
                       )}
-                      {" · "}
-                      {entry.assetCount} asset{entry.assetCount === 1 ? "" : "s"} · supply{" "}
+                      {", "}
+                      {entry.assetCount} asset{entry.assetCount === 1 ? "" : "s"}, supply{" "}
                       {trimAmount(entry.totalSupplyFormatted, 2)} {entry.symbol}
-                      {entry.holders !== null && ` · ${entry.holders} holder${entry.holders === 1 ? "" : "s"}`}
+                      {entry.holders !== null && `, ${entry.holders} holder${entry.holders === 1 ? "" : "s"}`}
                       {entry.heldUsd !== null &&
-                        ` · $${entry.heldUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })} held`}
+                        `, $${entry.heldUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })} held`}
                       {entry.valuePerShareUsd !== null &&
                         entry.totalSupply !== "0" &&
-                        ` · $${entry.valuePerShareUsd.toFixed(2)}/share`}
+                        `, $${entry.valuePerShareUsd.toFixed(2)}/share`}
                       {entry.strandedCount > 0 &&
-                        ` · ⚠ ${entry.strandedCount} stranded reward leg${entry.strandedCount === 1 ? "" : "s"}`}
+                        `, ⚠ ${entry.strandedCount} stranded reward leg${entry.strandedCount === 1 ? "" : "s"}`}
                     </p>
                     <div className="address">
                       {short(entry.address)}{" "}
@@ -1737,7 +1731,7 @@ export default function Home() {
                   </div>
                   <div className="sample-actions">
                     <b>
-                      {String(entry.rewardLegCount).padStart(2, "0")}
+                      {entry.rewardLegCount}
                       <small>REWARD LEGS</small>
                     </b>
                     <button
@@ -1749,14 +1743,14 @@ export default function Home() {
                         )
                       }
                     >
-                      Inspect →
+                      Inspect
                     </button>
                     <a
                       href={"https://composites.montramarkets.xyz/c/" + entry.address}
                       target="_blank"
                       rel="noreferrer"
                     >
-                      View on Montra ↗
+                      View on Montra
                     </a>
                   </div>
                 </article>
@@ -1797,9 +1791,6 @@ export default function Home() {
             checkedAt={networkCheckedAt}
           />
           <div className="inspect-heading">
-            <span className="eyebrow">
-              <i /> LIVE COMPOSITE INSPECTOR
-            </span>
             <h1>
               Inspect a Composite<span>.</span>
             </h1>
@@ -1819,7 +1810,7 @@ export default function Home() {
                 placeholder="Paste a Composite link or 0x address"
               />
               <button className="primary" disabled={loading || !value.trim()}>
-                {loading ? "Inspecting…" : "Inspect →"}
+                {loading ? "Inspecting…" : "Inspect"}
               </button>
             </div>
             <div className="form-foot">
@@ -1827,9 +1818,9 @@ export default function Home() {
                 type="button"
                 onClick={() => void inspect(BEDROCK)}
               >
-                Use Bedrock demo
+                Use Bedrock as an example
               </button>
-              <span>Live Elysium reads · Wallet optional</span>
+              <span>Reads live from Elysium. Wallet optional.</span>
             </div>
           </form>
 
@@ -1855,9 +1846,9 @@ export default function Home() {
                   <div>
                     <h2>{data.name}</h2>
                     <small>
-                      {data.symbol} · {short(data.address)}
+                      {data.symbol}, {short(data.address)}
                       {checkedLabel(data.inspectedAt)
-                        ? ` · ${checkedLabel(data.inspectedAt)}`
+                        ? `, ${checkedLabel(data.inspectedAt)}`
                         : ""}
                     </small>
                   </div>
@@ -1871,10 +1862,10 @@ export default function Home() {
                     }
                   >
                     {data.factoryVerified === true
-                      ? "● FACTORY VERIFIED"
+                      ? "FACTORY VERIFIED"
                       : data.factoryVerified === false
-                        ? "● NOT FACTORY RECOGNISED"
-                        : "○ PROVENANCE UNCHECKED"}
+                        ? "NOT FACTORY RECOGNISED"
+                        : "PROVENANCE UNCHECKED"}
                   </span>
                 </div>
                 <div className="result-links">
@@ -1920,7 +1911,7 @@ export default function Home() {
                     target="_blank"
                     rel="noreferrer"
                   >
-                    Open on Montra ↗
+                    Open on Montra
                   </a>
                 </div>
               </div>
@@ -1960,7 +1951,7 @@ export default function Home() {
               <div className="asset-panel">
                 <div className="panel-head">
                   <div>
-                    <span className="eyebrow">THE RECIPE</span>
+                    <span className="eyebrow">BASKET CONTENTS</span>
                     <h3>Tokens held by this Composite</h3>
                   </div>
                   <span>{data.assets.length} ASSETS</span>
@@ -1968,7 +1959,7 @@ export default function Home() {
                 {data.assets.map((asset) => (
                   <div className="asset" key={asset.address}>
                     <div>
-                      <small>{String(asset.index + 1).padStart(2, "0")}</small>
+                      <small>{asset.index + 1}</small>
                       <TokenIcon
                         symbol={asset.symbol || "?"}
                         imageUrl={data.market?.tokenImages?.[asset.address.toLowerCase()]}
@@ -2017,7 +2008,7 @@ export default function Home() {
                     <span>
                       {data.market.byMontra ? "BY MONTRA" : "COMMUNITY"}
                       {checkedLabel(data.inspectedAt)
-                        ? ` · ${checkedLabel(data.inspectedAt)}`
+                        ? `, ${checkedLabel(data.inspectedAt)}`
                         : ""}
                     </span>
                   </div>
@@ -2074,7 +2065,7 @@ export default function Home() {
                             `${trimAmount(r.perShareFormatted)} ${r.symbol}` +
                             (r.usd != null ? ` ($${r.usd.toFixed(4)})` : "")
                         )
-                        .join(" · ")}
+                        .join(", ")}
                     </p>
                   )}
                 </div>
@@ -2107,9 +2098,9 @@ export default function Home() {
                         {record.time
                           ? new Date(record.time).toLocaleString()
                           : `Block ${Number(record.blockNumber).toLocaleString()}`}
-                        {record.mask ? ` · mask ${record.mask}` : ""}
+                        {record.mask ? `, mask ${record.mask}` : ""}
                         {record.amounts && record.amounts.length > 0
-                          ? " · collected " +
+                          ? ", collected " +
                             record.amounts
                               .map(
                                 (a) =>
@@ -2123,14 +2114,14 @@ export default function Home() {
                         target="_blank"
                         rel="noreferrer"
                       >
-                        {short(record.transactionHash)} ↗
+                        {short(record.transactionHash)}
                       </a>
                     </div>
                   ))
                 ) : (
                   <p className="history-note">
                     {history
-                      ? `No harvests found yet${checkedLabel(history.checkedAt) ? ` (${checkedLabel(history.checkedAt)?.toLowerCase()})` : ""}. That does not mean none are waiting — run the simulation below.`
+                      ? `No harvests found yet${checkedLabel(history.checkedAt) ? ` (${checkedLabel(history.checkedAt)?.toLowerCase()})` : ""}. That does not mean none are waiting. Run the simulation below.`
                       : "Harvest history could not be read this time. Inspection and simulation still work."}
                   </p>
                 )}
@@ -2149,7 +2140,7 @@ export default function Home() {
                     disabled={simulating || data.rewardLegCount === 0 || data.maskHasExtraBits}
                     onClick={() => void inspect(value, "simulate", data.address)}
                   >
-                    {simulating ? "Checking…" : "Simulate harvest →"}
+                    {simulating ? "Checking…" : "Simulate harvest"}
                   </button>
                   {data.rewardLegCount === 0 && (
                     <p className="hint">
@@ -2193,7 +2184,7 @@ export default function Home() {
                           <b>
                             {Number(data.simulation.gasUnits).toLocaleString()} units
                             {gasEstimateHype
-                              ? ` · ≈ ${gasEstimateHype} HYPE at the live precompile price`
+                              ? `, ≈ ${gasEstimateHype} HYPE at the live precompile price`
                               : ""}
                           </b>
                         </div>
@@ -2247,7 +2238,7 @@ export default function Home() {
                       onClick={() => void connectWallet()}
                       disabled={walletBusy}
                     >
-                      {walletBusy ? "Connecting…" : "Connect wallet →"}
+                      {walletBusy ? "Connecting…" : "Connect wallet"}
                     </button>
                   ) : (
                     <>
@@ -2272,7 +2263,7 @@ export default function Home() {
                           data.simulation.aggregate.status !== "passed"
                         }
                       >
-                        {txBusy ? "Waiting…" : "Review & harvest →"}
+                        {txBusy ? "Waiting…" : "Review & harvest"}
                       </button>
                     </>
                   )}
@@ -2282,7 +2273,7 @@ export default function Home() {
                   (!data.simulation ||
                     data.simulation.aggregate.status !== "passed") && (
                     <p className="hint">
-                      Run “Simulate harvest” first — the live harvest unlocks when
+                      Run “Simulate harvest” first. The harvest button turns on when
                       the full simulation passes.
                     </p>
                   )}
@@ -2295,7 +2286,7 @@ export default function Home() {
                       target="_blank"
                       rel="noreferrer"
                     >
-                      {short(txHash)} · View on explorer ↗
+                      View transaction {short(txHash)} on explorer
                     </a>
                   </p>
                 )}
@@ -2363,30 +2354,30 @@ export default function Home() {
             target="_blank"
             rel="noreferrer"
           >
-            Montra Composites ↗
+            Montra Composites
           </a>
           <a
             href="https://composites.montramarkets.xyz/competition"
             target="_blank"
             rel="noreferrer"
           >
-            Competition ↗
+            Competition
           </a>
           <a href="https://montralaunch.com/docs/composites" target="_blank" rel="noreferrer">
-            Docs ↗
+            Docs
           </a>
           <a href="https://github.com/fawazfff/HarvestMate" target="_blank" rel="noreferrer">
-            GitHub ↗
+            GitHub
           </a>
           <a
             href="https://x.com/fawaztechyt_/status/2136473800946622603"
             target="_blank"
             rel="noreferrer"
           >
-            Demo thread on X ↗
+            Demo thread on X
           </a>
         </div>
-        <small>Live harvest tools for Montra Composites · Elysium</small>
+        <small>Live harvest tools for Montra Composites on Elysium</small>
       </footer>
     </main>
   );
